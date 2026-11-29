@@ -1,0 +1,30 @@
+# MezzoRecovery coding conventions (see .claude/CLAUDE.md, "C# conventions").
+# The same file is in every MezzoRecovery repository; change it here in MezzoRecovery.Solution
+# first, then copy it to the others. Directory.Build.props sets EnforceCodeStyleInBuild, so the
+# rules below are reported by `dotnet build` and CI, not only by the editor.
+# Rules marked error fail the build; the code was brought in line when they were added.
+root = true
+
+[*.cs]
+charset = utf-8
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# File-scoped namespaces everywhere.
+csharp_style_namespace_declarations = file_scoped:error
+dotnet_diagnostic.IDE0161.severity = error
+
+# Sealed by default: internal and private types that nothing derives from must be sealed.
+# Public types are not covered by any analyzer; seal them by hand or say why not.
+dotnet_diagnostic.CA1852.severity = error
+
+# Primary constructors with constructor injection. A suggestion only, so existing classes are
+# converted when they are touched rather than all at once.
+csharp_style_prefer_primary_constructors = true:suggestion
+dotnet_diagnostic.IDE0290.severity = suggestion
+
+# EF Core migrations are generated; `dotnet ef` writes block namespaces.
+[**/Migrations/*.cs]
+generated_code = true

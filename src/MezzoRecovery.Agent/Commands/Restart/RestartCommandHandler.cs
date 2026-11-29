@@ -1,5 +1,4 @@
 using System.CommandLine;
-using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 
 namespace MezzoRecovery.Agent.Commands.Restart;
@@ -35,8 +34,16 @@ internal sealed class RestartCommandHandler(ILoggerFactory loggerFactory)
         }
 
         logger.LogInformation("Restarting {Service}.", service);
-        RunSystemctl("restart", service, logger);
-        Console.WriteLine($"Service {service} restart requested.");
+        if (!RunSystemctl("restart", service, logger))
+            return Task.FromResult(1);
+
+        if (Systemctl.IsActive(service) != 0)
+        {
+            Console.Error.WriteLine($"Service {service} is not active after the restart. Check: systemctl status {service}");
+            return Task.FromResult(1);
+        }
+
+        Console.WriteLine($"Service {service} restarted.");
         return Task.FromResult(0);
     }
 
@@ -44,7 +51,7 @@ internal sealed class RestartCommandHandler(ILoggerFactory loggerFactory)
     {
         foreach (var name in new[] { ServiceName, LegacyServiceName })
         {
-            var code = RunSystemctlExitCode("is-active", name);
+            var code = Systemctl.IsActive(name);
             if (code is 0 or 3)
             {
                 logger.LogInformation("Found service: {Service}.", name);
@@ -55,45 +62,30 @@ internal sealed class RestartCommandHandler(ILoggerFactory loggerFactory)
         return null;
     }
 
-    private static int RunSystemctlExitCode(string action, string service)
+    private static bool RunSystemctl(string action, string service, ILogger logger)
     {
         try
         {
-            var psi = new ProcessStartInfo("systemctl", $"{action} {service}")
+            var code = Systemctl.Run($"{action} {service}", Systemctl.ServiceJobTimeout);
+            if (code is null)
             {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
-            using var proc = Process.Start(psi);
-            proc?.WaitForExit(10_000);
-            return proc?.ExitCode ?? -1;
-        }
-        catch
-        {
-            return -1;
-        }
-    }
+                logger.LogWarning("systemctl {Action} {Service} did not finish within {Seconds} s.",
+                    action, service, (int)Systemctl.ServiceJobTimeout.TotalSeconds);
+                return false;
+            }
 
-    private static void RunSystemctl(string action, string service, ILogger logger)
-    {
-        try
-        {
-            var psi = new ProcessStartInfo("systemctl", $"{action} {service}")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
-            using var proc = Process.Start(psi);
-            proc?.WaitForExit(15_000);
-            var code = proc?.ExitCode;
             if (code != 0)
+            {
                 logger.LogWarning("systemctl {Action} {Service} exited with code {Code}.", action, service, code);
+                return false;
+            }
+
+            return true;
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to run systemctl {Action} {Service}.", action, service);
+            return false;
         }
     }
 }

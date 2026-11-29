@@ -108,7 +108,10 @@ internal sealed partial class UpdateCommandHandler(ILoggerFactory loggerFactory)
             var activeService = ResolveActiveService(logger);
 
             if (!noRestart && activeService is not null)
-                RunSystemctl("stop", activeService, logger);
+            {
+                logger.LogInformation("Stopping {Service}...", activeService);
+                RunSystemctl("stop", activeService, Systemctl.ServiceJobTimeout, logger);
+            }
 
             // Set permissions on the temp file before the atomic rename,
             // so the live binary is never opened for writing.
@@ -135,16 +138,24 @@ internal sealed partial class UpdateCommandHandler(ILoggerFactory loggerFactory)
             {
                 logger.LogInformation("No existing service unit found. Writing {Path}.", ServiceUnitPath);
                 await File.WriteAllTextAsync(ServiceUnitPath, ServiceUnit, ct);
-                RunSystemctl("daemon-reload", string.Empty, logger);
-                RunSystemctl("enable", ServiceName, logger);
+                RunSystemctl("daemon-reload", string.Empty, Systemctl.QueryTimeout, logger);
+                RunSystemctl("enable", ServiceName, Systemctl.QueryTimeout, logger);
                 activeService = ServiceName;
             }
 
             if (!noRestart)
             {
-                RunSystemctl("start", activeService, logger);
-                logger.LogInformation("mra updated to {Version}, service {Service} started.",
-                    installedVersion ?? "unknown version", activeService);
+                RunSystemctl("start", activeService, Systemctl.ServiceJobTimeout, logger);
+                if (Systemctl.IsActive(activeService) == 0)
+                {
+                    logger.LogInformation("mra updated to {Version}, service {Service} started.",
+                        installedVersion ?? "unknown version", activeService);
+                }
+                else
+                {
+                    logger.LogWarning("mra updated to {Version}, but service {Service} is not active. Check: systemctl status {Service}",
+                        installedVersion ?? "unknown version", activeService, activeService);
+                }
             }
             else
             {
@@ -170,7 +181,7 @@ internal sealed partial class UpdateCommandHandler(ILoggerFactory loggerFactory)
     {
         foreach (var name in new[] { ServiceName, LegacyServiceName })
         {
-            var code = RunSystemctlExitCode("is-active", name);
+            var code = Systemctl.IsActive(name);
             if (code == 0)
             {
                 logger.LogInformation("Active service: {Service}.", name);
@@ -191,41 +202,16 @@ internal sealed partial class UpdateCommandHandler(ILoggerFactory loggerFactory)
         return null;
     }
 
-    private static int RunSystemctlExitCode(string action, string service)
+    private static void RunSystemctl(string action, string service, TimeSpan timeout, ILogger logger)
     {
         try
         {
-            var psi = new System.Diagnostics.ProcessStartInfo("systemctl", $"{action} {service}")
+            var code = Systemctl.Run(string.IsNullOrEmpty(service) ? action : $"{action} {service}", timeout);
+            if (code is null)
             {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
-            using var proc = System.Diagnostics.Process.Start(psi);
-            proc?.WaitForExit(10_000);
-            return proc?.ExitCode ?? -1;
-        }
-        catch
-        {
-            return -1;
-        }
-    }
-
-    private static void RunSystemctl(string action, string service, ILogger logger)
-    {
-        try
-        {
-            var args = string.IsNullOrEmpty(service) ? action : $"{action} {service}";
-            var psi = new System.Diagnostics.ProcessStartInfo("systemctl", args)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
-            using var proc = System.Diagnostics.Process.Start(psi);
-            proc?.WaitForExit(10_000);
-            var code = proc?.ExitCode;
-            if (code == 5)
+                logger.LogWarning("systemctl {Action} {Service} did not finish within {Seconds} s.", action, service, (int)timeout.TotalSeconds);
+            }
+            else if (code == 5)
             {
                 logger.LogInformation("systemctl {Action} {Service}: unit not found (code 5) - skipping.", action, service);
             }
@@ -239,6 +225,7 @@ internal sealed partial class UpdateCommandHandler(ILoggerFactory loggerFactory)
             logger.LogWarning(ex, "systemctl {Action} {Service} failed.", action, service);
         }
     }
+
 
     private static string? TryGetInstalledVersion(string binaryPath)
     {

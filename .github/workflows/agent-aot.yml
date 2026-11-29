@@ -1,10 +1,19 @@
 name: Agent AOT publish and deploy
 
-# Publishes Native AOT linux-x64 binary plus install.sh and version metadata,
-# then deploys to public_html/agent on every commit.
+# Builds two Native AOT linux-x64 binaries and deploys them together with install.sh
+# and version metadata to public_html/agent:
+#   mra-linux-x64          built on the runner (current glibc)
+#   mra-linux-x64-legacy   built in an Ubuntu 20.04 container (glibc 2.31)
+# install.sh and `mra update` pick the legacy binary when glibc < 2.32.
 #
-# Secrets (Settings → Secrets and variables → Actions):
-#   NUGET_TOKEN - PAT with read:packages (MezzoRecovery.TapeDrive from GitHub Packages)
+# Every push builds. Only a push to main deploys; workflow_dispatch deploys the chosen
+# branch on purpose. One deploy job uploads all files, so the two binaries and
+# version.json always come from the same commit.
+#
+# Secrets (Settings -> Secrets and variables -> Actions):
+#   NUGET_TOKEN     - PAT with read:packages (MezzoRecovery.TapeDrive from GitHub Packages)
+#   FTP_HOSTNAME, FTP_USERNAME, FTP_PASSWORD, FTP_PORT - download host SSH login
+#   FTP_KNOWN_HOSTS - pinned host key: output of `ssh-keyscan -p <port> <host>`
 
 on:
   push:
@@ -99,15 +108,122 @@ jobs:
             out/mra-linux-x64.sha256
             out/version.json
 
+  publish-legacy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install GitVersion 5.12
+        run: |
+          dotnet tool install --global GitVersion.Tool --version 5.12.*
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: Determine version
+        id: gitversion
+        run: |
+          JSON=$(dotnet-gitversion /output json)
+          extract() { jq -r ".$1" <<< "$JSON"; }
+          {
+            echo "semVer=$(extract SemVer)"
+            echo "informationalVersion=$(extract InformationalVersion)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Display GitVersion
+        run: |
+          echo "::group::GitVersion"
+          echo "SemVer:               ${{ steps.gitversion.outputs.semVer }}"
+          echo "InformationalVersion: ${{ steps.gitversion.outputs.informationalVersion }}"
+          echo "::endgroup::"
+
+      - name: Build mra inside Ubuntu 20.04 container (glibc 2.31)
+        env:
+          SEMVER: ${{ steps.gitversion.outputs.semVer }}
+          INFOVER: ${{ steps.gitversion.outputs.informationalVersion }}
+          GITHUB_OWNER: ${{ github.repository_owner }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          NUGET_AUTH_TOKEN: ${{ secrets.NUGET_TOKEN }}
+        run: |
+          set -e
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -e SEMVER \
+            -e INFOVER \
+            -e NUGET_AUTH_TOKEN \
+            -e GITHUB_OWNER \
+            -e GITHUB_ACTOR \
+            ubuntu:20.04 bash -c '
+              set -e
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y --no-install-recommends \
+                curl ca-certificates clang zlib1g-dev libssl-dev libicu66 build-essential
+              curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+              bash /tmp/dotnet-install.sh --channel 10.0 --install-dir /usr/local/dotnet
+              export PATH=/usr/local/dotnet:$PATH
+              export DOTNET_ROOT=/usr/local/dotnet
+              SOURCE="https://nuget.pkg.github.com/${GITHUB_OWNER}/index.json"
+              dotnet nuget add source "$SOURCE" \
+                --name github \
+                --username "${GITHUB_ACTOR}" \
+                --password "${NUGET_AUTH_TOKEN}" \
+                --store-password-in-clear-text \
+                --valid-authentication-types basic
+              dotnet restore /workspace/src/MezzoRecovery.Agent/MezzoRecovery.Agent.csproj -r linux-x64 -p:PublishAot=true
+              OUTDIR=/workspace/out/linux-x64-legacy
+              rm -rf "$OUTDIR"
+              dotnet publish /workspace/src/MezzoRecovery.Agent/MezzoRecovery.Agent.csproj \
+                --no-restore \
+                -c Release \
+                -r linux-x64 \
+                /p:PublishAot=true \
+                /p:IlcInstructionSet=base \
+                /p:DisableGitVersionTask=true \
+                "/p:Version=$SEMVER" \
+                "/p:InformationalVersion=$INFOVER" \
+                -o "$OUTDIR"
+              if [ ! -f "$OUTDIR/mra" ]; then
+                echo "Native AOT binary not found at $OUTDIR/mra. Published files:"
+                ls -la "$OUTDIR"
+                exit 1
+              fi
+              mv "$OUTDIR/mra" /workspace/out/mra-linux-x64-legacy
+              rm -rf "$OUTDIR"
+              chmod 755 /workspace/out/mra-linux-x64-legacy
+              (cd /workspace/out && sha256sum mra-linux-x64-legacy > mra-linux-x64-legacy.sha256)
+              chmod 644 /workspace/out/mra-linux-x64-legacy.sha256
+            '
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: mra-linux-legacy
+          path: |
+            out/mra-linux-x64-legacy
+            out/mra-linux-x64-legacy.sha256
+
   deploy:
     runs-on: ubuntu-latest
-    needs: publish
+    needs: [publish, publish-legacy]
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    concurrency:
+      group: agent-deploy
+      cancel-in-progress: false
     permissions:
       contents: read
     steps:
       - uses: actions/download-artifact@v7
         with:
-          name: mra-linux
+          pattern: mra-linux*
+          merge-multiple: true
           path: staged
 
       - name: Publish Agent
@@ -116,12 +232,21 @@ jobs:
           FTP_HOST: ${{ secrets.FTP_HOSTNAME }}
           FTP_USER: ${{ secrets.FTP_USERNAME }}
           FTP_PORT_RAW: ${{ secrets.FTP_PORT }}
+          FTP_KNOWN_HOSTS: ${{ secrets.FTP_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
+          if [ -z "${FTP_KNOWN_HOSTS}" ]; then
+            echo "::error::FTP_KNOWN_HOSTS is not set. Add the output of 'ssh-keyscan -p <port> <host>' as a repository secret."
+            exit 1
+          fi
           PORT="${FTP_PORT_RAW:-22}"
           TARGET="/home/u318688167/domains/mezzorecovery.com/public_html/agent"
+          KNOWN_HOSTS="$(mktemp)"
+          printf '%s\n' "${FTP_KNOWN_HOSTS}" > "${KNOWN_HOSTS}"
 
-          rsync -az --checksum --timeout=15 \
-            -e "sshpass -e ssh -p ${PORT} -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ServerAliveInterval=15 -o ServerAliveCountMax=5 -o ConnectTimeout=30" \
-            staged/install staged/mra-linux-x64 staged/mra-linux-x64.sha256 staged/version.json \
+          rsync -az --checksum --timeout=60 \
+            -e "sshpass -e ssh -p ${PORT} -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${KNOWN_HOSTS} -o ServerAliveInterval=15 -o ServerAliveCountMax=5 -o ConnectTimeout=30" \
+            staged/mra-linux-x64 staged/mra-linux-x64.sha256 \
+            staged/mra-linux-x64-legacy staged/mra-linux-x64-legacy.sha256 \
+            staged/install staged/version.json \
             "${FTP_USER}@${FTP_HOST}:${TARGET}/"

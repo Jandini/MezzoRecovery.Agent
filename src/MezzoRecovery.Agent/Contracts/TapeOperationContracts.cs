@@ -111,29 +111,6 @@ public sealed record TapeDeviceWireDto(
     [property: JsonPropertyName("supportedTapeGenerations")] string? SupportedTapeGenerations = null,
     [property: JsonPropertyName("loadedTapeGeneration")] string? LoadedTapeGeneration = null);
 
-// ── Media detection (Agent → API) ─────────────────────────────────────────────
-
-public sealed record MediaDetectionReport(
-    [property: JsonPropertyName("tapeDeviceId")] Guid TapeDeviceId,
-    [property: JsonPropertyName("tapeRunId")] Guid? TapeRunId,
-    [property: JsonPropertyName("preflightOperationId")] Guid? PreflightOperationId,
-    [property: JsonPropertyName("deviceStatus")] string DeviceStatus,
-    [property: JsonPropertyName("mediaStatus")] string MediaStatus,
-    [property: JsonPropertyName("mediaFormat")] string? MediaFormat,
-    [property: JsonPropertyName("detectorName")] string? DetectorName,
-    [property: JsonPropertyName("detectedBlockSizeBytes")] int? DetectedBlockSizeBytes,
-    [property: JsonPropertyName("detectedBufferSizeBytes")] int? DetectedBufferSizeBytes,
-    [property: JsonPropertyName("mediaHeaderHash")] string? MediaHeaderHash,
-    [property: JsonPropertyName("mediaSetHash")] string? MediaSetHash,
-    [property: JsonPropertyName("mediaFingerprintHash")] string? MediaFingerprintHash,
-    [property: JsonPropertyName("headerBytes")] byte[]? HeaderBytes,
-    [property: JsonPropertyName("headerPreviewText")] string? HeaderPreviewText,
-    [property: JsonPropertyName("status")] string Status,
-    [property: JsonPropertyName("errorMessage")] string? ErrorMessage,
-    [property: JsonPropertyName("linuxDevicePath")] string? LinuxDevicePath,
-    [property: JsonPropertyName("nonRewindingDevicePath")] string? NonRewindingDevicePath,
-    [property: JsonPropertyName("tapeGeneration")] string? TapeGeneration = null);
-
 // ── Media action result (Agent → API) ────────────────────────────────────────
 
 public sealed record TapeMediaActionResultReport(
@@ -184,12 +161,6 @@ public sealed record TapeOperationCompletedReport(
     [property: JsonPropertyName("failureReason")] string? FailureReason,
     [property: JsonPropertyName("failureMessage")] string? FailureMessage);
 
-public sealed record TapeOperationEventReport(
-    [property: JsonPropertyName("operationId")] Guid OperationId,
-    [property: JsonPropertyName("eventType")] string EventType,
-    [property: JsonPropertyName("severity")] string Severity,
-    [property: JsonPropertyName("message")] string? Message);
-
 // ── File lifecycle (Agent → API) ──────────────────────────────────────────────
 
 public sealed record TapeFileCreatedReport(
@@ -219,11 +190,6 @@ public sealed record TapeFileReadCompletedReport(
     [property: JsonPropertyName("succeeded")] bool Succeeded,
     [property: JsonPropertyName("errorMessage")] string? ErrorMessage);
 
-public sealed record TapeFileHashProgressReport(
-    [property: JsonPropertyName("fileId")] Guid FileId,
-    [property: JsonPropertyName("bytesHashed")] long BytesHashed,
-    [property: JsonPropertyName("throughputBytesPerSecond")] long? ThroughputBytesPerSecond);
-
 public sealed record TapeFileHashCompletedReport(
     [property: JsonPropertyName("fileId")] Guid FileId,
     [property: JsonPropertyName("succeeded")] bool Succeeded,
@@ -236,11 +202,6 @@ public sealed record TapeFileUploadProgressReport(
     [property: JsonPropertyName("bytesUploaded")] long BytesUploaded,
     [property: JsonPropertyName("totalBytes")] long TotalBytes,
     [property: JsonPropertyName("throughputBytesPerSecond")] long? ThroughputBytesPerSecond);
-
-public sealed record TapeFileUploadFailedReport(
-    [property: JsonPropertyName("fileId")] Guid FileId,
-    [property: JsonPropertyName("failureReason")] string? FailureReason,
-    [property: JsonPropertyName("failureMessage")] string? FailureMessage);
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 

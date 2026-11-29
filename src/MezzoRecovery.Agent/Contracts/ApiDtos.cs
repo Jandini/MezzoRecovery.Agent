@@ -332,8 +332,6 @@ public sealed class AgentTapePreflightResultDto
 // ── Active operation snapshot ─────────────────────────────────────────────────
 [JsonSerializable(typeof(ActiveOperationSnapshot))]
 [JsonSerializable(typeof(ActiveOperationSnapshot[]))]
-// ── Media detection ───────────────────────────────────────────────────────────
-[JsonSerializable(typeof(MediaDetectionReport))]
 // ── Media action result ────────────────────────────────────────────────────────
 [JsonSerializable(typeof(TapeMediaActionResultReport))]
 // ── Run lifecycle ─────────────────────────────────────────────────────────────
@@ -343,13 +341,10 @@ public sealed class AgentTapePreflightResultDto
 [JsonSerializable(typeof(TapeOperationStartedReport))]
 [JsonSerializable(typeof(TapeOperationProgressReport))]
 [JsonSerializable(typeof(TapeOperationCompletedReport))]
-[JsonSerializable(typeof(TapeOperationEventReport))]
 // ── File lifecycle ────────────────────────────────────────────────────────────
 [JsonSerializable(typeof(TapeFileCreatedReport))]
 [JsonSerializable(typeof(TapeFileReadProgressReport))]
 [JsonSerializable(typeof(TapeFileReadCompletedReport))]
-[JsonSerializable(typeof(TapeFileHashProgressReport))]
 [JsonSerializable(typeof(TapeFileHashCompletedReport))]
 [JsonSerializable(typeof(TapeFileUploadProgressReport))]
-[JsonSerializable(typeof(TapeFileUploadFailedReport))]
 internal partial class AgentJsonContext : JsonSerializerContext;

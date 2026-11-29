@@ -254,7 +254,7 @@ public sealed class TapeRunRunner(
 
         // Use cached detection data — the clone service rewinds on its own,
         // so running IPreflightService here would cause a double-rewind.
-        // We do NOT send ReportMediaDetection here: a "Started" detection would
+        // We do NOT report a media detection here: a "Started" detection would
         // cause RecordDetectionAsync to null out the device's CurrentTapeMediaId,
         // which erases tape metadata (format, label, etc.) from the card for the
         // entire duration of the read. The tape is already identified from the

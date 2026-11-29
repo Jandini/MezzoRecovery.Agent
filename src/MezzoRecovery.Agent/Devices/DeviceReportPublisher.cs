@@ -63,14 +63,6 @@ public sealed class DeviceReportPublisher(
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to publish full device discovery.");
-            try
-            {
-                await hub.InvokeAsync("ReportTapeDeviceDiscoveryFailed", ex.Message, ct);
-            }
-            catch
-            {
-                // ignore secondary failure
-            }
         }
     }
 

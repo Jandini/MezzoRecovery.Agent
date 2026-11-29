@@ -1,7 +1,7 @@
 # MezzoRecovery Agent (`mra`)
 
 [![Tests](https://github.com/Jandini/MezzoRecovery.Agent/actions/workflows/agent-tests.yml/badge.svg)](https://github.com/Jandini/MezzoRecovery.Agent/actions/workflows/agent-tests.yml)
-[![AOT Publish](https://github.com/Jandini/MezzoRecovery.Agent/actions/workflows/agent-aot-scp.yml/badge.svg)](https://github.com/Jandini/MezzoRecovery.Agent/actions/workflows/agent-aot-scp.yml)
+[![AOT Publish](https://github.com/Jandini/MezzoRecovery.Agent/actions/workflows/agent-aot.yml/badge.svg)](https://github.com/Jandini/MezzoRecovery.Agent/actions/workflows/agent-aot.yml)
 
 `mra` is the privileged Linux recovery host agent for the [MezzoRecovery](https://mezzorecovery.com) platform. It runs as a systemd service, connects outbound to the MezzoRecovery API via SignalR, and reports live status. One agent per machine.
 

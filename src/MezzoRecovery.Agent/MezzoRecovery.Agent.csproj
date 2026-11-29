@@ -54,8 +54,8 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="MezzoRecovery.TapeDrive" Version="0.2.1-arc-19-editorconfig-analyzers.5" Condition=" '$(UseProjectReference)' != 'true' or !Exists($(MezzoRecoveryTapeDriveProject)) " />
-		<PackageReference Include="MezzoRecovery.Tape" Version="0.1.0-arc-19-editorconfig-analyzers.44" Condition=" '$(UseProjectReference)' != 'true' or !Exists($(MezzoRecoveryTapeProject)) " />
+		<PackageReference Include="MezzoRecovery.TapeDrive" Version="0.2.1-main.5" Condition=" '$(UseProjectReference)' != 'true' or !Exists($(MezzoRecoveryTapeDriveProject)) " />
+		<PackageReference Include="MezzoRecovery.Tape" Version="0.1.0-main.43" Condition=" '$(UseProjectReference)' != 'true' or !Exists($(MezzoRecoveryTapeProject)) " />
 	</ItemGroup>
 
 </Project>

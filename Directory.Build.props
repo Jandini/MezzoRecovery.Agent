@@ -1,0 +1,7 @@
+<Project>
+  <!-- Same file in every MezzoRecovery repository: reports the .editorconfig code style rules in
+       `dotnet build` and CI, not only in the editor. -->
+  <PropertyGroup>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+</Project>

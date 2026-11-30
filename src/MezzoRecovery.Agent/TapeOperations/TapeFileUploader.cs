@@ -84,6 +84,7 @@ public sealed class TapeFileUploader(
     private Uri?    _baseUri;
     private Guid    _agentId;
     private string? _clientSecret;
+    private AgentTokenCache? _tokens;
     private string  _cacheDirectory = "/opt/mezzorecovery-cache";
 
     // ── Hub ───────────────────────────────────────────────────────────────────
@@ -99,6 +100,7 @@ public sealed class TapeFileUploader(
         _agentId        = agentId;
         _clientSecret   = clientSecret;
         _cacheDirectory = cacheDirectory ?? _cacheDirectory;
+        _tokens         = new AgentTokenCache(new AgentApiClient(_apiHttpClient), baseUri, agentId, clientSecret);
     }
 
     public void SetHub(HubConnection hub) => _hub = hub;
@@ -339,9 +341,7 @@ public sealed class TapeFileUploader(
         // per file is fine. The underlying HttpClient instances are shared across all uploads.
         return new TapeMultipartFileUploader(
             baseUri:                   _baseUri!,
-            agentId:                   _agentId,
-            clientSecret:              _clientSecret!,
-            apiClient:                 new AgentApiClient(_apiHttpClient),
+            tokens:                    _tokens!,
             sessionClient:             new AgentTapeUploadSessionApiClient(
                                            _sessionHttpClient,
                                            loggerFactory.CreateLogger<AgentTapeUploadSessionApiClient>()),

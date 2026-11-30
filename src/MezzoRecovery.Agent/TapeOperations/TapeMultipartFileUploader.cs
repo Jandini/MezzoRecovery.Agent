@@ -19,9 +19,7 @@ namespace MezzoRecovery.Agent.TapeOperations;
 /// </summary>
 internal sealed class TapeMultipartFileUploader(
     Uri baseUri,
-    Guid agentId,
-    string clientSecret,
-    AgentApiClient apiClient,
+    AgentTokenCache tokens,
     AgentTapeUploadSessionApiClient sessionClient,
     TapeUploadCheckpointStore checkpointStore,
     SemaphoreSlim globalPartSemaphore,
@@ -51,15 +49,6 @@ internal sealed class TapeMultipartFileUploader(
 
     private long _totalBytes;
     private bool _done;
-
-    // ── Token cache ───────────────────────────────────────────────────────────
-
-    // Cached JWT so we don't issue a new token request after every part upload.
-    // Protected by double-checked locking via _tokenLock.
-    private string? _cachedToken;
-    private DateTimeOffset _tokenExpiresAt;
-    private static readonly TimeSpan TokenRefreshBuffer = TimeSpan.FromSeconds(60);
-    private readonly SemaphoreSlim _tokenLock = new(1, 1);
 
     // ── Signed-URL cache ──────────────────────────────────────────────────────
 
@@ -606,31 +595,8 @@ internal sealed class TapeMultipartFileUploader(
         }
     }
 
-    private async Task<string?> GetOrRefreshTokenAsync(CancellationToken ct)
-    {
-        // Fast path: cached token is still valid.
-        if (_cachedToken is { } t && DateTimeOffset.UtcNow < _tokenExpiresAt - TokenRefreshBuffer)
-            return t;
-
-        await _tokenLock.WaitAsync(ct);
-        try
-        {
-            // Re-check after acquiring the lock — another task may have refreshed already.
-            if (_cachedToken is { } t2 && DateTimeOffset.UtcNow < _tokenExpiresAt - TokenRefreshBuffer)
-                return t2;
-
-            var resp = await apiClient.GetTokenAsync(baseUri, new AgentTokenRequest(agentId, clientSecret), ct);
-            if (resp is null) return null;
-
-            _cachedToken    = resp.AccessToken;
-            _tokenExpiresAt = DateTimeOffset.UtcNow.AddSeconds(resp.ExpiresInSeconds);
-            return _cachedToken;
-        }
-        finally
-        {
-            _tokenLock.Release();
-        }
-    }
+    // One token for all files of this agent (AgentTokenCache).
+    private Task<string?> GetOrRefreshTokenAsync(CancellationToken ct) => tokens.GetAsync(ct);
 }
 
 /// <summary>Work item enqueued by the tape run producer (hasher / clone runner).</summary>

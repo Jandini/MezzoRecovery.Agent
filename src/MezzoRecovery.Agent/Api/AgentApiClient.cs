@@ -55,4 +55,19 @@ public sealed class AgentApiClient(HttpClient http)
         await using var stream = await resp.Content.ReadAsStreamAsync(ct);
         return await JsonSerializer.DeserializeAsync(stream, AgentProtocolJsonContext.Default.PendingUploadItemArray, ct);
     }
+
+    /// <summary>Fails a file's upload without a session, for example when its local file is gone (BUG-11).</summary>
+    public async Task<bool> ReportFileUploadFailedAsync(
+        Uri baseUri, string bearerToken, Guid runId, Guid fileId, FailUploadRequest request, CancellationToken ct)
+    {
+        using var msg = new HttpRequestMessage(HttpMethod.Post,
+            new Uri(baseUri, $"api/agent/tape/runs/{runId:D}/files/{fileId:D}/upload-failed"))
+        {
+            Content = JsonContent.Create(request, AgentProtocolJsonContext.Default.FailUploadRequest),
+        };
+        msg.Headers.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearerToken);
+        using var resp = await http.SendAsync(msg, ct);
+        return resp.IsSuccessStatusCode;
+    }
 }

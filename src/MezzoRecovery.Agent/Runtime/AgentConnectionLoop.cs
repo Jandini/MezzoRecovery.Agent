@@ -24,6 +24,7 @@ public sealed class AgentConnectionLoop(
     IScsiHostEnumerator scsiEnumerator,
     IScsiTapeDeviceManager scsiTapeDeviceManager,
     TapeRunRunner tapeRunRunner,
+    RunReportOutbox runReports,
     TapeMediaControlService tapeMediaControl,
     AgentDeviceStateStore deviceStore,
     TapeFileHasher fileHasher,
@@ -42,6 +43,7 @@ public sealed class AgentConnectionLoop(
         using var _lock = new ProcessLock(AgentPaths.DefaultLockPath);
 
         var cfg = await AgentConfigLoader.LoadAsync(configPath, ct);
+        runReports.Load(Path.GetDirectoryName(Path.GetFullPath(credentialPath))!);
         var baseUri = new Uri(cfg.ApiBaseUrl.TrimEnd('/') + "/");
         var cred = await CredentialStore.TryLoadAsync(credentialPath, ct);
         if (cred is null)
@@ -134,6 +136,7 @@ public sealed class AgentConnectionLoop(
                             await hub!.InvokeAsync(AgentHubMethods.RegisterRuntime, hostname, os, arch, version, CancellationToken.None);
                             await ReportCacheStatusAsync(hub!, CancellationToken.None);
                             await reportPublisher.PublishFullDiscoveryAsync(hub!, CancellationToken.None);
+                            await runReports.FlushAsync(hub!);
                             await reportPublisher.PublishActiveOperationsAsync(hub!, CancellationToken.None);
                             await ResumePendingUploadsAsync(baseUri, cred, CancellationToken.None);
                             // Fire preflight for any tape that was loaded while we were offline —
@@ -315,6 +318,9 @@ public sealed class AgentConnectionLoop(
                 await hub.InvokeAsync(AgentHubMethods.RegisterRuntime, hostname, os, arch, version, ct);
                 await ReportCacheStatusAsync(hub, ct);
                 await reportPublisher.PublishFullDiscoveryAsync(hub, ct);
+                // Completion reports that did not get through go first, so the Api has the outcome
+                // before it reconciles the runs against the active operations (BUG-04).
+                await runReports.FlushAsync(hub);
                 await reportPublisher.PublishActiveOperationsAsync(hub, ct);
                 await ResumePendingUploadsAsync(baseUri, cred, ct);
                 var startupRescan = RescanOnStartupAsync(hub, ct);
@@ -475,6 +481,8 @@ public sealed class AgentConnectionLoop(
                 {
                     await connection.InvokeAsync(AgentHubMethods.Heartbeat, hostname, os, arch, version, ct);
                     await ReportCacheStatusAsync(connection, ct);
+                    // Retries a completion report the Api failed on while the connection stayed up.
+                    await runReports.FlushAsync(connection);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -551,9 +559,24 @@ public sealed class AgentConnectionLoop(
 
                 if (!File.Exists(localPath))
                 {
+                    // Only a file missing from its run directory is lost. A missing run directory may be
+                    // an unmounted disk, a changed cache setting or one not received yet, so wait (BUG-11).
+                    var runDir = TapeRunCacheLayout.GetRunDirectory(cacheDir, item.RunId);
+                    if (!Directory.Exists(runDir))
+                    {
+                        _logger.LogWarning(
+                            "ResumePendingUploads: run directory {RunDir} not found; file {FileId} waits.",
+                            runDir, item.FileId);
+                        continue;
+                    }
+
                     _logger.LogWarning(
-                        "ResumePendingUploads: local file not found for file {FileId} at {Path}; skipping.",
+                        "ResumePendingUploads: local file not found for file {FileId} at {Path}; reporting the upload failed.",
                         item.FileId, localPath);
+                    var reported = await api.ReportFileUploadFailedAsync(baseUri, token.AccessToken, item.RunId, item.FileId,
+                        new FailUploadRequest("LocalFileMissing", $"The cached file {localPath} is gone, so it cannot be uploaded."), ct);
+                    if (!reported)
+                        _logger.LogWarning("ResumePendingUploads: the Api did not accept the failure of file {FileId}.", item.FileId);
                     continue;
                 }
 

@@ -29,6 +29,7 @@ public sealed class TapeRunRunner(
     DeviceReportPublisher publisher,
     TapeMediaLoader mediaLoader,
     TapeFileHasher hasher,
+    RunReportOutbox reports,
     IOptions<TapeOperationOptions> options,
     ILogger<TapeRunRunner> logger)
 {
@@ -459,13 +460,13 @@ public sealed class TapeRunRunner(
 
     // ── Hub helpers ────────────────────────────────────────────────────────────
 
-    private static Task SendRunCompletedAsync(
+    // Kept in the outbox until the Api confirms it (BUG-04); the token is not used, a report is never dropped.
+    private Task SendRunCompletedAsync(
         HubConnection hub,
         Guid runId, bool succeeded,
         string? reason, string? message,
         CancellationToken ct) =>
-        HubSendCoreAsync(hub, AgentHubMethods.ReportTapeRunCompleted,
-            new TapeRunCompletedReport(runId, succeeded, reason, message), ct);
+        reports.SendAsync(hub, new TapeRunCompletedReport(runId, succeeded, reason, message));
 
     private static Task HubSendAsync<T>(HubConnection hub, string method, T payload) =>
         HubSendCoreAsync(hub, method, payload, CancellationToken.None);

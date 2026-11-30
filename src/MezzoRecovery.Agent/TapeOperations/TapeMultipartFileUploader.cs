@@ -173,8 +173,10 @@ internal sealed class TapeMultipartFileUploader(
         checkpoint.PartSizeBytes    = session.PartSizeBytes;
 
         // Seed _completedBytes from already-uploaded parts so GetUploadedBytes() is accurate from the start.
-        var seedBytes = (long)allCompleted.Count * session.PartSizeBytes;
-        Interlocked.Exchange(ref _completedBytes, Math.Min(seedBytes, workItem.FileSizeBytes));
+        // Each part counts at its real length: the last part is usually shorter (BUG-17(b)).
+        var seedBytes = allCompleted.Keys.Sum(pn =>
+            Math.Clamp(workItem.FileSizeBytes - (long)(pn - 1) * session.PartSizeBytes, 0, session.PartSizeBytes));
+        Interlocked.Exchange(ref _completedBytes, seedBytes);
 
         // ── Upload missing parts ──────────────────────────────────────────────
 

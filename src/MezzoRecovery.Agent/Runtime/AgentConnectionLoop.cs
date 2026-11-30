@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization.Metadata;
 using System.Reflection;
 using MezzoRecovery.Agent.Api;
 using MezzoRecovery.Agent.Configuration;
@@ -29,6 +30,10 @@ public sealed class AgentConnectionLoop(
     TapeFileUploader fileUploader,
     ILogger? logger = null)
 {
+    /// <summary>Every hub payload type, protocol and agent-local. Native AOT has no reflection fallback.</summary>
+    internal static readonly IJsonTypeInfoResolver HubJsonResolver =
+        JsonTypeInfoResolver.Combine(AgentProtocolJsonContext.Default, AgentJsonContext.Default);
+
     private readonly ILogger _logger = logger ?? NullLogger.Instance;
     private volatile string? _tapeCacheDirectory = AgentPaths.DefaultCacheDirectory;
 
@@ -60,7 +65,7 @@ public sealed class AgentConnectionLoop(
         var hostname = Environment.MachineName;
         var os = System.Runtime.InteropServices.RuntimeInformation.OSDescription;
         var arch = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString();
-        var hubUri = new Uri(baseUri, "api/hubs/agent");
+        var hubUri = new Uri(baseUri, AgentHubMethods.HubPath.TrimStart('/'));
 
         var failureBackoff = TimeSpan.FromSeconds(2);
         const int maxFailureBackoffSeconds = 120;
@@ -79,14 +84,14 @@ public sealed class AgentConnectionLoop(
                         {
                             var tokenResp = await api.GetTokenAsync(
                                 baseUri,
-                                new TokenApiRequest(cred.AgentId, cred.ClientSecret),
+                                new AgentTokenRequest(cred.AgentId, cred.ClientSecret),
                                 CancellationToken.None);
                             return tokenResp?.AccessToken;
                         };
                     })
                     .AddJsonProtocol(opts =>
                     {
-                        opts.PayloadSerializerOptions.TypeInfoResolver = AgentJsonContext.Default;
+                        opts.PayloadSerializerOptions.TypeInfoResolver = HubJsonResolver;
                     })
                     .WithAutomaticReconnect(new UnboundedRetryPolicy())
                     .Build();
@@ -126,7 +131,7 @@ public sealed class AgentConnectionLoop(
                     {
                         try
                         {
-                            await hub!.InvokeAsync("RegisterRuntime", hostname, os, arch, version, CancellationToken.None);
+                            await hub!.InvokeAsync(AgentHubMethods.RegisterRuntime, hostname, os, arch, version, CancellationToken.None);
                             await ReportCacheStatusAsync(hub!, CancellationToken.None);
                             await reportPublisher.PublishFullDiscoveryAsync(hub!, CancellationToken.None);
                             await reportPublisher.PublishActiveOperationsAsync(hub!, CancellationToken.None);
@@ -152,7 +157,7 @@ public sealed class AgentConnectionLoop(
 
                 // ── Hub handlers ───────────────────────────────────────────────
 
-                hub.On<AgentConfigCommand>("UpdateAgentConfig", async cmd =>
+                hub.On<AgentConfigCommand>(AgentClientMethods.UpdateAgentConfig, async cmd =>
                 {
                     _tapeCacheDirectory = string.IsNullOrEmpty(cmd.TapeCacheDirectory)
                         ? AgentPaths.DefaultCacheDirectory
@@ -161,7 +166,7 @@ public sealed class AgentConnectionLoop(
                     await ReportCacheStatusAsync(hub, CancellationToken.None);
                 });
 
-                hub.On("RefreshTapeDevices", async () =>
+                hub.On(AgentClientMethods.RefreshTapeDevices, async () =>
                 {
                     _logger.LogInformation("RefreshTapeDevices command received from server.");
                     try
@@ -174,7 +179,7 @@ public sealed class AgentConnectionLoop(
                     }
                 });
 
-                hub.On<RefreshTapeDeviceCommand>("RefreshTapeDevice", async command =>
+                hub.On<RefreshTapeDeviceCommand>(AgentClientMethods.RefreshTapeDevice, async command =>
                 {
                     _logger.LogInformation(
                         "RefreshTapeDevice command received for device {DeviceId}.",
@@ -196,7 +201,7 @@ public sealed class AgentConnectionLoop(
                     }
                 });
 
-                hub.On("RescanScsi", async () =>
+                hub.On(AgentClientMethods.RescanScsi, async () =>
                 {
                     _logger.LogInformation("RescanScsi command received from server.");
                     try
@@ -212,7 +217,7 @@ public sealed class AgentConnectionLoop(
                     }
                 });
 
-                hub.On<StartTapeRunCommand>("StartTapeRun", command =>
+                hub.On<StartTapeRunCommand>(AgentClientMethods.StartTapeRun, command =>
                 {
                     _logger.LogInformation(
                         "StartTapeRun received: run {RunId} type={RunType} device {DeviceId}.",
@@ -221,7 +226,7 @@ public sealed class AgentConnectionLoop(
                     return Task.CompletedTask;
                 });
 
-                hub.On<CancelTapeRunCommand>("CancelTapeRun", async command =>
+                hub.On<CancelTapeRunCommand>(AgentClientMethods.CancelTapeRun, async command =>
                 {
                     _logger.LogInformation("CancelTapeRun received for run {RunId}.", command.RunId);
                     tapeRunRunner.RequestCancel(command.RunId);
@@ -230,42 +235,42 @@ public sealed class AgentConnectionLoop(
                     await reportPublisher.PublishActiveOperationsAsync(hub!, CancellationToken.None);
                 });
 
-                hub.On<CancelTapeRunUploadsCommand>("CancelTapeRunUploads", command =>
+                hub.On<CancelTapeRunUploadsCommand>(AgentClientMethods.CancelTapeRunUploads, command =>
                 {
                     _logger.LogInformation("CancelTapeRunUploads received for run {RunId}.", command.RunId);
                     fileUploader.CancelRunUploads(command.RunId);
                     return Task.CompletedTask;
                 });
 
-                hub.On<ResumeRunUploadsCommand>("ResumeRunUploads", async command =>
+                hub.On<ResumeRunUploadsCommand>(AgentClientMethods.ResumeRunUploads, async command =>
                 {
                     _logger.LogInformation("ResumeRunUploads received for run {RunId}.", command.RunId);
                     fileUploader.ResumeRunUploads(command.RunId);
                     await ResumePendingUploadsAsync(baseUri, cred, ct, runId: command.RunId);
                 });
 
-                hub.On<PauseTapeRunUploadCommand>("PauseTapeRunUpload", command =>
+                hub.On<PauseTapeRunUploadCommand>(AgentClientMethods.PauseTapeRunUpload, command =>
                 {
                     _logger.LogInformation("PauseTapeRunUpload received for run {RunId}.", command.RunId);
                     fileUploader.PauseRunUpload(command.RunId);
                     return Task.CompletedTask;
                 });
 
-                hub.On<ResumeTapeRunUploadCommand>("ResumeTapeRunUpload", command =>
+                hub.On<ResumeTapeRunUploadCommand>(AgentClientMethods.ResumeTapeRunUpload, command =>
                 {
                     _logger.LogInformation("ResumeTapeRunUpload received for run {RunId}.", command.RunId);
                     fileUploader.ResumeRunUpload(command.RunId);
                     return Task.CompletedTask;
                 });
 
-                hub.On<StopTapeRunReadingCommand>("StopTapeRunReading", async command =>
+                hub.On<StopTapeRunReadingCommand>(AgentClientMethods.StopTapeRunReading, async command =>
                 {
                     _logger.LogInformation("StopTapeRunReading received for run {RunId}.", command.RunId);
                     tapeRunRunner.RequestStopReading(command.RunId);
                     await reportPublisher.PublishActiveOperationsAsync(hub!, CancellationToken.None);
                 });
 
-                hub.On<ExecuteTapeMediaActionCommand>("ExecuteTapeMediaAction", command =>
+                hub.On<ExecuteTapeMediaActionCommand>(AgentClientMethods.ExecuteTapeMediaAction, command =>
                 {
                     _logger.LogInformation(
                         "ExecuteTapeMediaAction {Action} received for device {DeviceId}.",
@@ -275,7 +280,7 @@ public sealed class AgentConnectionLoop(
                     return Task.CompletedTask;
                 });
 
-                hub.On<UpdateTapeDeviceReadSettingsCommand>("UpdateTapeDeviceReadSettings", command =>
+                hub.On<UpdateTapeDeviceReadSettingsCommand>(AgentClientMethods.UpdateTapeDeviceReadSettings, command =>
                 {
                     var changed = deviceStore.UpdateReadSettings(
                         command.StableDeviceKey,
@@ -307,7 +312,7 @@ public sealed class AgentConnectionLoop(
                 fileUploader.SetHub(hub);
 
                 _logger.LogInformation("Connected to MezzoRecovery (agent {AgentId}).", cred.AgentId);
-                await hub.InvokeAsync("RegisterRuntime", hostname, os, arch, version, ct);
+                await hub.InvokeAsync(AgentHubMethods.RegisterRuntime, hostname, os, arch, version, ct);
                 await ReportCacheStatusAsync(hub, ct);
                 await reportPublisher.PublishFullDiscoveryAsync(hub, ct);
                 await reportPublisher.PublishActiveOperationsAsync(hub, ct);
@@ -468,7 +473,7 @@ public sealed class AgentConnectionLoop(
                 await Task.Delay(TimeSpan.FromSeconds(20), ct);
                 try
                 {
-                    await connection.InvokeAsync("Heartbeat", hostname, os, arch, version, ct);
+                    await connection.InvokeAsync(AgentHubMethods.Heartbeat, hostname, os, arch, version, ct);
                     await ReportCacheStatusAsync(connection, ct);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -516,7 +521,7 @@ public sealed class AgentConnectionLoop(
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
             var api = new AgentApiClient(http);
 
-            var token = await api.GetTokenAsync(baseUri, new TokenApiRequest(cred.AgentId, cred.ClientSecret), ct);
+            var token = await api.GetTokenAsync(baseUri, new AgentTokenRequest(cred.AgentId, cred.ClientSecret), ct);
             if (token is null)
             {
                 _logger.LogWarning("ResumePendingUploads: could not obtain JWT; skipping.");
@@ -593,7 +598,7 @@ public sealed class AgentConnectionLoop(
         try
         {
             var (freeBytes, error) = ProbeDirectory(_tapeCacheDirectory);
-            await hub.InvokeAsync("ReportCacheStatus", freeBytes, error, ct);
+            await hub.InvokeAsync(AgentHubMethods.ReportCacheStatus, freeBytes, error, ct);
         }
         catch (Exception ex)
         {

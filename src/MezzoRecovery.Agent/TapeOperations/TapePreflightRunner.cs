@@ -53,7 +53,7 @@ public sealed class TapePreflightRunner(
         try
         {
             await hub.InvokeAsync(
-                "ReportTapeDevices",
+                AgentHubMethods.ReportTapeDevices,
                 snapshot.Select(DeviceReportPublisher.MapToWire).ToArray(),
                 ct).ConfigureAwait(false);
         }

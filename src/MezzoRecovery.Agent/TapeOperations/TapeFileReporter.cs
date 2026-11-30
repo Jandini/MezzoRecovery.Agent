@@ -162,7 +162,7 @@ internal sealed class TapeFileReporter : IAsyncDisposable
             return;
 
         long avg = ComputeAvg(now, bytesInFile);
-        await SendAsync(hub, "ReportTapeFileReadProgress",
+        await SendAsync(hub, AgentHubMethods.ReportTapeFileReadProgress,
             new TapeFileReadProgressReport(
                 FileId:                   _currentFileId.Value,
                 SizeBytes:                bytesInFile,
@@ -213,7 +213,7 @@ internal sealed class TapeFileReporter : IAsyncDisposable
         var id = _currentFileId.Value;
         _currentFileId = null;
 
-        await SendAsync(hub, "ReportTapeFileReadCompleted",
+        await SendAsync(hub, AgentHubMethods.ReportTapeFileReadCompleted,
             new TapeFileReadCompletedReport(
                 FileId:                   id,
                 SizeBytes:                0,
@@ -274,7 +274,7 @@ internal sealed class TapeFileReporter : IAsyncDisposable
         Guid fileId;
         try
         {
-            fileId = await hub.InvokeAsync<Guid>("ReportTapeFileCreated", report, _command.RunType);
+            fileId = await hub.InvokeAsync<Guid>(AgentHubMethods.ReportTapeFileCreated, report, _command.RunType);
         }
         catch (Exception ex)
         {
@@ -311,7 +311,7 @@ internal sealed class TapeFileReporter : IAsyncDisposable
         // and the uploader PUTs before the upload row exists → 404 non-retryable failure.
         try
         {
-            await hub.InvokeAsync("ReportTapeFileReadCompleted",
+            await hub.InvokeAsync(AgentHubMethods.ReportTapeFileReadCompleted,
                 new TapeFileReadCompletedReport(
                     FileId:                   id,
                     SizeBytes:                Math.Max(0, bytesAtBoundary),

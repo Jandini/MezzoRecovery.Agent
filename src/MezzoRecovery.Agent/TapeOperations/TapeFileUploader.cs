@@ -316,7 +316,7 @@ public sealed class TapeFileUploader(
                     try
                     {
                         var throughput = uploader.ComputeThroughputSnapshot();
-                        await hub.SendAsync("ReportTapeFileUploadProgress",
+                        await hub.SendAsync(AgentHubMethods.ReportTapeFileUploadProgress,
                             new TapeFileUploadProgressReport(
                                 FileId: fileId,
                                 BytesUploaded: uploader.GetUploadedBytes(),

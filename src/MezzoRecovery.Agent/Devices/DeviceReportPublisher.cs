@@ -57,7 +57,7 @@ public sealed class DeviceReportPublisher(
             }
 
             _lastPublishedFingerprint = fingerprint;
-            await hub.InvokeAsync("ReportTapeDevices", publish.Select(MapToWire).ToArray(), ct);
+            await hub.InvokeAsync(AgentHubMethods.ReportTapeDevices, publish.Select(MapToWire).ToArray(), ct);
             logger.LogInformation("Reported {Count} tape device(s) (full discovery).", publish.Count);
         }
         catch (Exception ex)
@@ -85,7 +85,7 @@ public sealed class DeviceReportPublisher(
 
         try
         {
-            await hub.InvokeAsync("ReportTapeDevices", snapshot.Select(MapToWire).ToArray(), ct);
+            await hub.InvokeAsync(AgentHubMethods.ReportTapeDevices, snapshot.Select(MapToWire).ToArray(), ct);
         }
         catch (Exception ex)
         {
@@ -106,7 +106,7 @@ public sealed class DeviceReportPublisher(
         try
         {
             var snapshots = operationState.BuildSnapshots();
-            await hub.InvokeAsync("ReportActiveOperations", snapshots, ct);
+            await hub.InvokeAsync(AgentHubMethods.ReportActiveOperations, snapshots, ct);
         }
         catch (Exception ex)
         {
@@ -160,7 +160,7 @@ public sealed class DeviceReportPublisher(
     /// would close the DI cycle runner → publisher → loader → trigger → runner).
     /// </para>
     /// </summary>
-    internal static TapeDeviceWireDto MapToWire(AgentTapeDeviceDto d) => new(
+    internal static TapeDeviceReport MapToWire(AgentTapeDeviceDto d) => new(
         StableDeviceKey:         d.StableDeviceKey,
         LinuxDevicePath:         d.LinuxDevicePath,
         NonRewindingDevicePath:  d.NonRewindingDevicePath,

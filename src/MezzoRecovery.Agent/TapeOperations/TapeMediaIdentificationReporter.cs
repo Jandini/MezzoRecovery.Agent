@@ -66,7 +66,7 @@ public sealed class TapeMediaIdentificationReporter(ILogger<TapeMediaIdentificat
             dto.BlockSize, dto.PreflightBlocks?.Length ?? 0);
         try
         {
-            await hub.InvokeAsync("ReportTapePreflightResult", dto, ct).ConfigureAwait(false);
+            await hub.InvokeAsync(AgentHubMethods.ReportTapePreflightResult, dto, ct).ConfigureAwait(false);
             logger.LogInformation(
                 "Preflight result reported successfully for device {Key}.",
                 dto.StableDeviceKey);

@@ -53,6 +53,7 @@ internal static class ServiceCollectionExtensions
             .AddSingleton<TapeDeviceStatusPoller>()
             .AddSingleton<TapeFileUploader>()
             .AddSingleton<TapeFileHasher>()
+            .AddSingleton<RunReportOutbox>()
             .AddSingleton<TapeRunRunner>()
             .AddSingleton<TapeMediaControlService>()
             .AddSingleton<StopOperationHandler>();

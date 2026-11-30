@@ -126,7 +126,7 @@ internal sealed class TapeMultipartFileUploader(
             return;
         }
 
-        var sessionReq = new StartUploadSessionApiRequest(
+        var sessionReq = new StartUploadSessionRequest(
             FileName:              Path.GetFileName(workItem.FilePath),
             TotalBytes:            workItem.FileSizeBytes,
             ContentType:           "application/octet-stream",
@@ -242,7 +242,7 @@ internal sealed class TapeMultipartFileUploader(
                 {
                     await sessionClient.ReportFailedAsync(
                         baseUri, reportToken, session.UploadSessionId,
-                        new FailUploadApiRequest("PartUploadFailed", ex.Message),
+                        new FailUploadRequest("PartUploadFailed", ex.Message),
                         CancellationToken.None);
                 }
                 return;
@@ -282,7 +282,7 @@ internal sealed class TapeMultipartFileUploader(
     // ── Batch-sign all missing parts upfront ──────────────────────────────────
 
     private async Task<ConcurrentDictionary<int, SignedPartDto>> BatchSignPartsAsync(
-        StartUploadSessionApiResponse session,
+        StartUploadSessionResponse session,
         UploadWorkItem workItem,
         List<int> partNumbers,
         CancellationToken ct)
@@ -303,7 +303,7 @@ internal sealed class TapeMultipartFileUploader(
 
         var signResp = await sessionClient.SignPartsAsync(
             baseUri, currentToken, session.UploadSessionId,
-            new SignPartsApiRequest(partsToSign),
+            new SignPartsRequest(partsToSign),
             ct);
 
         if (signResp is null)
@@ -343,7 +343,7 @@ internal sealed class TapeMultipartFileUploader(
 
         var resp = await sessionClient.SignPartsAsync(
             baseUri, currentToken, uploadSessionId,
-            new SignPartsApiRequest([new PartToSignDto(partNumber, offset, length)]),
+            new SignPartsRequest([new PartToSignDto(partNumber, offset, length)]),
             ct);
 
         if (resp is null || resp.Parts.Length == 0)
@@ -360,7 +360,7 @@ internal sealed class TapeMultipartFileUploader(
 
     private async Task UploadPartWithRetryAsync(
         UploadWorkItem workItem,
-        StartUploadSessionApiResponse session,
+        StartUploadSessionResponse session,
         int partNumber,
         UploadCheckpoint checkpoint,
         Dictionary<int, string> allCompleted,
@@ -446,7 +446,7 @@ internal sealed class TapeMultipartFileUploader(
                     var currentToken = await GetOrRefreshTokenAsync(ct);
                     var partConfirmed = await sessionClient.CompletePartAsync(
                         baseUri, currentToken ?? string.Empty, session.UploadSessionId, partNumber,
-                        new CompletePartApiRequest(etag, length), ct);
+                        new CompletePartRequest(etag, length), ct);
 
                     if (!partConfirmed)
                     {
@@ -619,7 +619,7 @@ internal sealed class TapeMultipartFileUploader(
             if (_cachedToken is { } t2 && DateTimeOffset.UtcNow < _tokenExpiresAt - TokenRefreshBuffer)
                 return t2;
 
-            var resp = await apiClient.GetTokenAsync(baseUri, new TokenApiRequest(agentId, clientSecret), ct);
+            var resp = await apiClient.GetTokenAsync(baseUri, new AgentTokenRequest(agentId, clientSecret), ct);
             if (resp is null) return null;
 
             _cachedToken    = resp.AccessToken;

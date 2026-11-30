@@ -206,7 +206,7 @@ public sealed class TapeMediaControlService(
 
             try
             {
-                await hub.SendAsync("ReportTapeMediaActionResult",
+                await hub.SendAsync(AgentHubMethods.ReportTapeMediaActionResult,
                     new TapeMediaActionResultReport(
                         command.StableDeviceKey,
                         command.OperationType,

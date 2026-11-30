@@ -28,7 +28,7 @@ flowchart LR
 - **Runs.** A Clone run reads the tape into one compact `.tic` file per tape file under `<cache>/runs/<runId>/`, hashes each file (SHA-256) and uploads it in 64 MiB parts. A Read run only reads and measures. One run per drive at a time.
 - **Independent phases.** Reading can be stopped while uploads continue. Uploads can be paused, resumed or stopped without touching the drive.
 - **Resume.** After a restart or reconnect the agent asks the Api for pending uploads, combines the server's completed parts with its local checkpoint file, and sends only what is missing.
-- **Native AOT.** No reflection. Every type sent or received must be listed in `AgentJsonContext` (`Contracts/`), or it fails at run time.
+- **Native AOT.** No reflection. Every type sent or received must be listed in a source-generated JSON context, or it fails at run time: protocol types in `AgentProtocolJsonContext` from the `MezzoRecovery.Contracts` package, agent-local types (config, credentials, upload checkpoints, the preflight result) in `AgentJsonContext` (`Contracts/`).
 
 Full description, message tables and sequence diagrams: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md), sections 5 to 7. Known issues: [docs/ISSUES-AND-IMPROVEMENTS.md](../docs/ISSUES-AND-IMPROVEMENTS.md) (BUG-03, BUG-04, BUG-05, BUG-11 are in this repository).
 
@@ -129,7 +129,7 @@ src/MezzoRecovery.Agent/        Agent executable (.NET 10, Native AOT, assembly 
   Api/                          HTTP clients: enroll, token, pending uploads, upload sessions
   Devices/                      Discovery, status poller, device state store, report publisher, media loader
   TapeOperations/               Run runner, file reporter, hasher, upload scheduler, multipart uploader, checkpoints, media control, preflight
-  Contracts/                    Wire DTOs and the JSON source-generation context
+  Contracts/                    Agent-local JSON types and AgentJsonContext (protocol types are in MezzoRecovery.Contracts)
   Configuration/                Config loader and option classes
   Identity/                     Machine id, credentials, fingerprint
   Logging/, Extensions/         Console formatter, DI registration
@@ -140,11 +140,11 @@ deploy/install.sh               Bootstrap installer
 ## Build and test
 
 ```bash
-dotnet test -p:UseProjectReference=true     # builds against sibling Tape and TapeDrive source
+dotnet test -p:UseProjectReference=true     # builds against sibling Tape, TapeDrive and Contracts source
 dotnet publish src/MezzoRecovery.Agent -c Release -r linux-x64 --self-contained true   # Linux only (Native AOT)
 ```
 
-Without `-p:UseProjectReference=true` the build uses the pinned `MezzoRecovery.Tape` and `MezzoRecovery.TapeDrive` packages, which can lag the source.
+Without `-p:UseProjectReference=true` the build uses the pinned `MezzoRecovery.Tape`, `MezzoRecovery.TapeDrive` and `MezzoRecovery.Contracts` packages, which can lag the source.
 ## Public artifacts
 
 Built by GitHub Actions and deployed to `https://mezzorecovery.com/agent/`:

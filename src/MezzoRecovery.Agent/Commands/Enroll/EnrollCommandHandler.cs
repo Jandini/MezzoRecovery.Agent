@@ -62,7 +62,7 @@ internal sealed class EnrollCommandHandler
                       ?? typeof(EnrollCommandHandler).Assembly.GetName().Version?.ToString()
                       ?? "0.0.0";
 
-        var req = new EnrollApiRequest(
+        var req = new AgentEnrollRequest(
             code.Trim(),
             fingerprintMaterial,
             Environment.MachineName,

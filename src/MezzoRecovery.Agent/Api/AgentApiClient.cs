@@ -9,27 +9,27 @@ public sealed class AgentAuthException(string message) : Exception(message);
 
 public sealed class AgentApiClient(HttpClient http)
 {
-    public async Task<EnrollApiResponse?> EnrollAsync(
+    public async Task<AgentEnrollResponse?> EnrollAsync(
         Uri baseUri,
-        EnrollApiRequest request,
+        AgentEnrollRequest request,
         CancellationToken ct)
     {
         using var msg = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, "api/agent/enroll"))
         {
-            Content = JsonContent.Create(request, AgentJsonContext.Default.EnrollApiRequest),
+            Content = JsonContent.Create(request, AgentProtocolJsonContext.Default.AgentEnrollRequest),
         };
         using var resp = await http.SendAsync(msg, ct);
         if (!resp.IsSuccessStatusCode)
             return null;
         await using var stream = await resp.Content.ReadAsStreamAsync(ct);
-        return await JsonSerializer.DeserializeAsync(stream, AgentJsonContext.Default.EnrollApiResponse, ct);
+        return await JsonSerializer.DeserializeAsync(stream, AgentProtocolJsonContext.Default.AgentEnrollResponse, ct);
     }
 
-    public async Task<TokenApiResponse?> GetTokenAsync(Uri baseUri, TokenApiRequest request, CancellationToken ct)
+    public async Task<AgentTokenResponse?> GetTokenAsync(Uri baseUri, AgentTokenRequest request, CancellationToken ct)
     {
         using var msg = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, "api/agent/token"))
         {
-            Content = JsonContent.Create(request, AgentJsonContext.Default.TokenApiRequest),
+            Content = JsonContent.Create(request, AgentProtocolJsonContext.Default.AgentTokenRequest),
         };
         using var resp = await http.SendAsync(msg, ct);
         if (resp.StatusCode == System.Net.HttpStatusCode.Unauthorized)
@@ -37,7 +37,7 @@ public sealed class AgentApiClient(HttpClient http)
         if (!resp.IsSuccessStatusCode)
             return null;
         await using var stream = await resp.Content.ReadAsStreamAsync(ct);
-        return await JsonSerializer.DeserializeAsync(stream, AgentJsonContext.Default.TokenApiResponse, ct);
+        return await JsonSerializer.DeserializeAsync(stream, AgentProtocolJsonContext.Default.AgentTokenResponse, ct);
     }
 
     public async Task<PendingUploadItem[]?> GetPendingUploadsAsync(
@@ -53,6 +53,6 @@ public sealed class AgentApiClient(HttpClient http)
         if (!resp.IsSuccessStatusCode)
             return null;
         await using var stream = await resp.Content.ReadAsStreamAsync(ct);
-        return await JsonSerializer.DeserializeAsync(stream, AgentJsonContext.Default.PendingUploadItemArray, ct);
+        return await JsonSerializer.DeserializeAsync(stream, AgentProtocolJsonContext.Default.PendingUploadItemArray, ct);
     }
 }

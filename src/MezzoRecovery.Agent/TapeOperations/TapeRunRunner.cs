@@ -165,7 +165,7 @@ public sealed class TapeRunRunner(
             // ── Step 2: Clone / Read ───────────────────────────────────────────
             var mainOpId = command.CloneOperationId ?? command.ReadOperationId;
             if (mainOpId.HasValue)
-                await HubSendAsync(hub, "ReportTapeOperationStarted",
+                await HubSendAsync(hub, AgentHubMethods.ReportTapeOperationStarted,
                     new TapeOperationStartedReport(mainOpId.Value, DateTimeOffset.UtcNow));
 
             TapeCloneResult result;
@@ -179,7 +179,7 @@ public sealed class TapeRunRunner(
             }
 
             if (mainOpId.HasValue)
-                await HubSendAsync(hub, "ReportTapeOperationCompleted",
+                await HubSendAsync(hub, AgentHubMethods.ReportTapeOperationCompleted,
                     new TapeOperationCompletedReport(
                         mainOpId.Value,
                         result.IsSuccess,
@@ -249,7 +249,7 @@ public sealed class TapeRunRunner(
     {
         var now = DateTimeOffset.UtcNow;
 
-        await HubSendAsync(hub, "ReportTapeOperationStarted",
+        await HubSendAsync(hub, AgentHubMethods.ReportTapeOperationStarted,
             new TapeOperationStartedReport(command.PreflightOperationId, now));
 
         // Use cached detection data — the clone service rewinds on its own,
@@ -261,7 +261,7 @@ public sealed class TapeRunRunner(
         // preceding standalone preflight; the operation lifecycle events below are
         // sufficient for run tracking.
 
-        await HubSendAsync(hub, "ReportTapeOperationCompleted",
+        await HubSendAsync(hub, AgentHubMethods.ReportTapeOperationCompleted,
             new TapeOperationCompletedReport(
                 command.PreflightOperationId, true, null, null));
     }
@@ -418,7 +418,7 @@ public sealed class TapeRunRunner(
     {
         var throughput = (long)stats.BytesPerSecond;
 
-        await HubSendAsync(hub, "ReportTapeRunProgress",
+        await HubSendAsync(hub, AgentHubMethods.ReportTapeRunProgress,
             new TapeRunProgressReport(
                 RunId:                       command.RunId,
                 BytesRead:                   op.LastBytesRead,
@@ -433,7 +433,7 @@ public sealed class TapeRunRunner(
 
         var mainOpId = command.CloneOperationId ?? command.ReadOperationId;
         if (mainOpId.HasValue)
-            await HubSendAsync(hub, "ReportTapeOperationProgress",
+            await HubSendAsync(hub, AgentHubMethods.ReportTapeOperationProgress,
                 new TapeOperationProgressReport(
                     mainOpId.Value,
                     op.LastBytesRead,
@@ -464,7 +464,7 @@ public sealed class TapeRunRunner(
         Guid runId, bool succeeded,
         string? reason, string? message,
         CancellationToken ct) =>
-        HubSendCoreAsync(hub, "ReportTapeRunCompleted",
+        HubSendCoreAsync(hub, AgentHubMethods.ReportTapeRunCompleted,
             new TapeRunCompletedReport(runId, succeeded, reason, message), ct);
 
     private static Task HubSendAsync<T>(HubConnection hub, string method, T payload) =>

@@ -16,19 +16,19 @@ internal sealed class AgentTapeUploadSessionApiClient(
 {
     private const string ApiBase = "api/agent/tape";
 
-    public async Task<StartUploadSessionApiResponse?> StartOrResumeSessionAsync(
+    public async Task<StartUploadSessionResponse?> StartOrResumeSessionAsync(
         Uri baseUri,
         string bearerToken,
         Guid runId,
         Guid fileId,
-        StartUploadSessionApiRequest request,
+        StartUploadSessionRequest request,
         CancellationToken ct)
     {
         using var msg = new HttpRequestMessage(
             HttpMethod.Post,
             new Uri(baseUri, $"{ApiBase}/runs/{runId}/files/{fileId}/upload-session"))
         {
-            Content = JsonContent.Create(request, AgentJsonContext.Default.StartUploadSessionApiRequest),
+            Content = JsonContent.Create(request, AgentProtocolJsonContext.Default.StartUploadSessionRequest),
         };
         msg.Headers.Authorization = Bearer(bearerToken);
 
@@ -41,21 +41,21 @@ internal sealed class AgentTapeUploadSessionApiClient(
 
         await using var stream = await resp.Content.ReadAsStreamAsync(ct);
         return await JsonSerializer.DeserializeAsync(
-            stream, AgentJsonContext.Default.StartUploadSessionApiResponse, ct);
+            stream, AgentProtocolJsonContext.Default.StartUploadSessionResponse, ct);
     }
 
-    public async Task<SignPartsApiResponse?> SignPartsAsync(
+    public async Task<SignPartsResponse?> SignPartsAsync(
         Uri baseUri,
         string bearerToken,
         Guid uploadSessionId,
-        SignPartsApiRequest request,
+        SignPartsRequest request,
         CancellationToken ct)
     {
         using var msg = new HttpRequestMessage(
             HttpMethod.Post,
             new Uri(baseUri, $"{ApiBase}/upload-sessions/{uploadSessionId}/parts/sign"))
         {
-            Content = JsonContent.Create(request, AgentJsonContext.Default.SignPartsApiRequest),
+            Content = JsonContent.Create(request, AgentProtocolJsonContext.Default.SignPartsRequest),
         };
         msg.Headers.Authorization = Bearer(bearerToken);
 
@@ -68,7 +68,7 @@ internal sealed class AgentTapeUploadSessionApiClient(
 
         await using var stream = await resp.Content.ReadAsStreamAsync(ct);
         return await JsonSerializer.DeserializeAsync(
-            stream, AgentJsonContext.Default.SignPartsApiResponse, ct);
+            stream, AgentProtocolJsonContext.Default.SignPartsResponse, ct);
     }
 
     public async Task<bool> CompletePartAsync(
@@ -76,14 +76,14 @@ internal sealed class AgentTapeUploadSessionApiClient(
         string bearerToken,
         Guid uploadSessionId,
         int partNumber,
-        CompletePartApiRequest request,
+        CompletePartRequest request,
         CancellationToken ct)
     {
         using var msg = new HttpRequestMessage(
             HttpMethod.Post,
             new Uri(baseUri, $"{ApiBase}/upload-sessions/{uploadSessionId}/parts/{partNumber}/complete"))
         {
-            Content = JsonContent.Create(request, AgentJsonContext.Default.CompletePartApiRequest),
+            Content = JsonContent.Create(request, AgentProtocolJsonContext.Default.CompletePartRequest),
         };
         msg.Headers.Authorization = Bearer(bearerToken);
 
@@ -93,7 +93,7 @@ internal sealed class AgentTapeUploadSessionApiClient(
         return resp.IsSuccessStatusCode || resp.StatusCode == HttpStatusCode.NoContent;
     }
 
-    public async Task<CompleteUploadApiResponse?> CompleteSessionAsync(
+    public async Task<CompleteUploadResponse?> CompleteSessionAsync(
         Uri baseUri,
         string bearerToken,
         Guid uploadSessionId,
@@ -113,7 +113,7 @@ internal sealed class AgentTapeUploadSessionApiClient(
 
         await using var stream = await resp.Content.ReadAsStreamAsync(ct);
         return await JsonSerializer.DeserializeAsync(
-            stream, AgentJsonContext.Default.CompleteUploadApiResponse, ct);
+            stream, AgentProtocolJsonContext.Default.CompleteUploadResponse, ct);
     }
 
     public async Task<bool> AbortSessionAsync(
@@ -137,14 +137,14 @@ internal sealed class AgentTapeUploadSessionApiClient(
         Uri baseUri,
         string bearerToken,
         Guid uploadSessionId,
-        FailUploadApiRequest request,
+        FailUploadRequest request,
         CancellationToken ct)
     {
         using var msg = new HttpRequestMessage(
             HttpMethod.Post,
             new Uri(baseUri, $"{ApiBase}/upload-sessions/{uploadSessionId}/failed"))
         {
-            Content = JsonContent.Create(request, AgentJsonContext.Default.FailUploadApiRequest),
+            Content = JsonContent.Create(request, AgentProtocolJsonContext.Default.FailUploadRequest),
         };
         msg.Headers.Authorization = Bearer(bearerToken);
 

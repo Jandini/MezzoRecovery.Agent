@@ -25,6 +25,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Using Include="MezzoRecovery.Contracts.AgentProtocol" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="GitVersion.MsBuild" Version="5.12.0">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -46,16 +50,19 @@
 	<PropertyGroup>
 		<MezzoRecoveryTapeDriveProject>../../../MezzoRecovery.TapeDrive/src/MezzoRecovery.TapeDrive/MezzoRecovery.TapeDrive.csproj</MezzoRecoveryTapeDriveProject>
 		<MezzoRecoveryTapeProject>../../../MezzoRecovery.Tape/src/MezzoRecovery.Tape/MezzoRecovery.Tape.csproj</MezzoRecoveryTapeProject>
+		<MezzoRecoveryContractsProject>../../../MezzoRecovery.Contracts/src/MezzoRecovery.Contracts/MezzoRecovery.Contracts.csproj</MezzoRecoveryContractsProject>
 	</PropertyGroup>
 
 	<ItemGroup Condition=" '$(UseProjectReference)' == 'true' ">
 		<ProjectReference Include="$(MezzoRecoveryTapeDriveProject)" Condition="Exists($(MezzoRecoveryTapeDriveProject))" />
 		<ProjectReference Include="$(MezzoRecoveryTapeProject)" Condition="Exists($(MezzoRecoveryTapeProject))" />
+		<ProjectReference Include="$(MezzoRecoveryContractsProject)" Condition="Exists($(MezzoRecoveryContractsProject))" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<PackageReference Include="MezzoRecovery.TapeDrive" Version="0.2.1-main.5" Condition=" '$(UseProjectReference)' != 'true' or !Exists($(MezzoRecoveryTapeDriveProject)) " />
 		<PackageReference Include="MezzoRecovery.Tape" Version="0.1.0-main.43" Condition=" '$(UseProjectReference)' != 'true' or !Exists($(MezzoRecoveryTapeProject)) " />
+		<PackageReference Include="MezzoRecovery.Contracts" Version="0.1.0-main.1" Condition=" '$(UseProjectReference)' != 'true' or !Exists($(MezzoRecoveryContractsProject)) " />
 	</ItemGroup>
 
 </Project>

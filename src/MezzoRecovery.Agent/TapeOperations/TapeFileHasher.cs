@@ -79,7 +79,7 @@ public sealed class TapeFileHasher(
         {
             try
             {
-                await hub.SendAsync("ReportTapeFileHashCompleted",
+                await hub.SendAsync(AgentHubMethods.ReportTapeFileHashCompleted,
                     new TapeFileHashCompletedReport(
                         FileId:        item.FileId,
                         Succeeded:     hashHex is not null,

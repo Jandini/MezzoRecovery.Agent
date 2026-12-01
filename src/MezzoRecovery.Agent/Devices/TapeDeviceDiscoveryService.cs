@@ -22,6 +22,7 @@ public sealed class TapeDeviceDiscoveryService(
     public IReadOnlyList<AgentTapeDeviceDto> DiscoverDevices(IReadOnlySet<string>? busyStableKeys = null)
     {
         logger.LogInformation("Tape device discovery started.");
+        LastError = null;
 
         try
         {
@@ -97,14 +98,22 @@ public sealed class TapeDeviceDiscoveryService(
         catch (UnauthorizedAccessException ex)
         {
             logger.LogWarning(ex, "Permission denied during tape device discovery.");
+            LastError = $"Permission denied during tape device discovery: {ex.Message}";
             return [];
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Tape device discovery failed.");
+            LastError = $"Tape device discovery failed: {ex.Message}";
             return [];
         }
     }
+
+    /// <summary>
+    /// Why the last <see cref="DiscoverDevices"/> call found nothing, or null when it ran cleanly.
+    /// An empty list alone cannot tell a machine without drives from a broken discovery (FUN-12).
+    /// </summary>
+    public string? LastError { get; private set; }
 
     /// <summary>
     /// Lightweight, non-blocking status probe used by the status poller. Same

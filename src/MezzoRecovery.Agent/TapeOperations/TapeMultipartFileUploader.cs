@@ -3,6 +3,7 @@ using MezzoRecovery.Agent.Contracts;
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 
 namespace MezzoRecovery.Agent.TapeOperations;
 
@@ -119,7 +120,8 @@ internal sealed class TapeMultipartFileUploader(
             FileName:              Path.GetFileName(workItem.FilePath),
             TotalBytes:            workItem.FileSizeBytes,
             ContentType:           "application/octet-stream",
-            PreferredPartSizeBytes: 67_108_864L);
+            PreferredPartSizeBytes: 67_108_864L,
+            ChecksumAlgorithm:     UploadChecksumAlgorithms.Sha256);
 
         var session = await sessionClient.StartOrResumeSessionAsync(
             baseUri, token, workItem.RunId, workItem.FileId, sessionReq, ct);
@@ -197,7 +199,11 @@ internal sealed class TapeMultipartFileUploader(
 
             // Batch-sign all missing parts in a single API call before starting concurrent
             // uploads, eliminating per-part sign latency while a concurrency slot is held.
-            var signedUrlCache = await BatchSignPartsAsync(session, workItem, missingParts, ct);
+            // A checksummed session (FUN-01) signs each part with its SHA-256, so each part is
+            // hashed and signed just before its upload instead.
+            var signedUrlCache = IsChecksummed(session)
+                ? new ConcurrentDictionary<int, SignedPartDto>()
+                : await BatchSignPartsAsync(session, workItem, missingParts, ct);
 
             var perFileSemaphore = new SemaphoreSlim(maxConcurrentPartsPerFile);
             var partTasks = missingParts
@@ -322,6 +328,7 @@ internal sealed class TapeMultipartFileUploader(
         int partNumber,
         long offset,
         long length,
+        string? checksumSha256,
         ConcurrentDictionary<int, SignedPartDto> cache,
         CancellationToken ct)
     {
@@ -334,7 +341,7 @@ internal sealed class TapeMultipartFileUploader(
 
         var resp = await sessionClient.SignPartsAsync(
             baseUri, currentToken, uploadSessionId,
-            new SignPartsRequest([new PartToSignDto(partNumber, offset, length)]),
+            new SignPartsRequest([new PartToSignDto(partNumber, offset, length, checksumSha256)]),
             ct);
 
         if (resp is null || resp.Parts.Length == 0)
@@ -365,6 +372,10 @@ internal sealed class TapeMultipartFileUploader(
         {
             var offset = (long)(partNumber - 1) * session.PartSizeBytes;
             var length = Math.Min(session.PartSizeBytes, workItem.FileSizeBytes - offset);
+            // Storage checks the part against this before it keeps it (FUN-01).
+            var checksum = IsChecksummed(session)
+                ? await HashPartAsync(workItem.FilePath, offset, length, ct)
+                : null;
 
             for (int attempt = 1; attempt <= MaxPartRetries; attempt++)
             {
@@ -394,7 +405,7 @@ internal sealed class TapeMultipartFileUploader(
                 // Resolve signed URL before each attempt. Uses the batch-signed cache;
                 // re-signs on-demand only if the cached URL is near expiry or missing.
                 var signedPart = await GetOrRefreshSignedUrlAsync(
-                    session.UploadSessionId, partNumber, offset, length, signedUrlCache, ct);
+                    session.UploadSessionId, partNumber, offset, length, checksum, signedUrlCache, ct);
 
                 if (signedPart is null)
                 {
@@ -414,7 +425,7 @@ internal sealed class TapeMultipartFileUploader(
                 {
                     var partStartMs = Environment.TickCount64;
                     var etag = await UploadPartOnceAsync(
-                        workItem, partNumber, offset, length, signedPart.UploadUrl, OnBytes, stallCts.Token, ct);
+                        workItem, partNumber, offset, length, signedPart.UploadUrl, checksum, OnBytes, stallCts.Token, ct);
 
                     if (etag is null)
                     {
@@ -437,7 +448,7 @@ internal sealed class TapeMultipartFileUploader(
                     var currentToken = await GetOrRefreshTokenAsync(ct);
                     var partConfirmed = await sessionClient.CompletePartAsync(
                         baseUri, currentToken ?? string.Empty, session.UploadSessionId, partNumber,
-                        new CompletePartRequest(etag, length), ct);
+                        new CompletePartRequest(etag, length, checksum), ct);
 
                     if (!partConfirmed)
                     {
@@ -513,6 +524,7 @@ internal sealed class TapeMultipartFileUploader(
         long offset,
         long length,
         string uploadUrl,
+        string? checksumSha256,
         Action<int> onBytesRead,
         CancellationToken stallToken,
         CancellationToken ct)
@@ -532,6 +544,9 @@ internal sealed class TapeMultipartFileUploader(
         request.Content = new StreamContent(progress);
         request.Content.Headers.ContentLength = length;
         request.Content.Headers.ContentType   = new MediaTypeHeaderValue("application/octet-stream");
+        // Sent only when the URL was signed with it; storage then refuses a part whose bytes differ.
+        if (checksumSha256 is not null && uploadUrl.Contains(ChecksumHeader, StringComparison.OrdinalIgnoreCase))
+            request.Headers.TryAddWithoutValidation(ChecksumHeader, checksumSha256);
 
         try
         {
@@ -599,6 +614,33 @@ internal sealed class TapeMultipartFileUploader(
 
     // One token for all files of this agent (AgentTokenCache).
     private Task<string?> GetOrRefreshTokenAsync(CancellationToken ct) => tokens.GetAsync(ct);
+
+    private const string ChecksumHeader = "x-amz-checksum-sha256";
+
+    private static bool IsChecksummed(StartUploadSessionResponse session) =>
+        session.ChecksumAlgorithm == UploadChecksumAlgorithms.Sha256;
+
+    /// <summary>Base64 SHA-256 of one part of the file, as S3 expects in <c>x-amz-checksum-sha256</c>.</summary>
+    internal static async Task<string> HashPartAsync(string path, long offset, long length, CancellationToken ct)
+    {
+        await using var fs = new FileStream(
+            path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            bufferSize: 1 << 20, options: FileOptions.Asynchronous | FileOptions.SequentialScan);
+        fs.Seek(offset, SeekOrigin.Begin);
+
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[1 << 20];
+        var left = length;
+        while (left > 0)
+        {
+            var read = await fs.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), ct);
+            if (read == 0)
+                throw new EndOfStreamException($"{path} ended before part offset {offset} + {length}.");
+            hash.AppendData(buffer, 0, read);
+            left -= read;
+        }
+        return Convert.ToBase64String(hash.GetHashAndReset());
+    }
 }
 
 /// <summary>Work item enqueued by the tape run producer (hasher / clone runner).</summary>

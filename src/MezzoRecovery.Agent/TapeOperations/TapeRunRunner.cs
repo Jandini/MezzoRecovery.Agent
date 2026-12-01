@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using MezzoRecovery.Agent.Configuration;
 using MezzoRecovery.Agent.Contracts;
 using MezzoRecovery.Agent.Devices;
@@ -23,6 +24,7 @@ namespace MezzoRecovery.Agent.TapeOperations;
 public sealed class TapeRunRunner(
     ITapeCloneService cloneService,
     ITapeVerifyService verifyService,
+    IPreflightService preflightService,
     TapeDeviceLockManager locks,
     TapeOperationStateStore state,
     AgentDeviceStateStore deviceStore,
@@ -161,7 +163,8 @@ public sealed class TapeRunRunner(
         try
         {
             // ── Step 1: Preflight ──────────────────────────────────────────────
-            await RunPreflightStepAsync(hub, command);
+            if (!await RunPreflightStepAsync(hub, command, runOp.ReadingToken))
+                return;
 
             // ── Step 2: Clone / Read ───────────────────────────────────────────
             var mainOpId = command.CloneOperationId ?? command.ReadOperationId;
@@ -246,15 +249,33 @@ public sealed class TapeRunRunner(
 
     // ── Preflight step ─────────────────────────────────────────────────────────
 
-    private async Task RunPreflightStepAsync(HubConnection hub, StartTapeRunCommand command)
+    /// <summary>
+    /// Confirms the tape in the drive is the one identified before the run (FUN-03). False when the
+    /// run was refused and its completion already sent.
+    /// </summary>
+    private async Task<bool> RunPreflightStepAsync(HubConnection hub, StartTapeRunCommand command, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
 
         await HubSendAsync(hub, AgentHubMethods.ReportTapeOperationStarted,
             new TapeOperationStartedReport(command.PreflightOperationId, now));
 
-        // Use cached detection data — the clone service rewinds on its own,
-        // so running IPreflightService here would cause a double-rewind.
+        if (command.ExpectedHeaderSha256 is { Length: > 0 } expected)
+        {
+            var (reason, message) = await CheckMediumAsync(command, expected, ct);
+            if (reason is not null)
+            {
+                logger.LogWarning("Run {RunId} refused: {Message}", command.RunId, message);
+                await HubSendAsync(hub, AgentHubMethods.ReportTapeOperationCompleted,
+                    new TapeOperationCompletedReport(command.PreflightOperationId, false, reason, message));
+                await SendRunCompletedAsync(hub, command.RunId, false, reason, message, CancellationToken.None);
+                return false;
+            }
+        }
+
+        // The clone and read services rewind on their own, so the check above costs one extra
+        // rewind and is skipped when the API sends no header hash (an older API, or a tape
+        // identified without a header).
         // We do NOT report a media detection here: a "Started" detection would
         // cause RecordDetectionAsync to null out the device's CurrentTapeMediaId,
         // which erases tape metadata (format, label, etc.) from the card for the
@@ -265,6 +286,46 @@ public sealed class TapeRunRunner(
         await HubSendAsync(hub, AgentHubMethods.ReportTapeOperationCompleted,
             new TapeOperationCompletedReport(
                 command.PreflightOperationId, true, null, null));
+        return true;
+    }
+
+    // Reads the first block with the drive's read settings, as identification did, and compares
+    // the SHA-256 of its first 64 KiB (the header the API kept) with the expected one.
+    private async Task<(string? Reason, string? Message)> CheckMediumAsync(
+        StartTapeRunCommand command, string expected, CancellationToken ct)
+    {
+        var device = deviceStore.GetByStableKey(command.StableDeviceKey);
+        var request = new PreflightRequest
+        {
+            TapeDevicePath = command.NonRewindingDevicePath,
+            AutoDetect = device?.AutoDetectReadSettings ?? true,
+            InitialBufferSizeBytes = device is { ReadBufferSizeBytes: > 0 }
+                ? device.ReadBufferSizeBytes
+                : (device?.DetectedBlockBufferSizeBytes ?? 0),
+            FixedBlockSizeBytes = device is { AutoDetectReadSettings: false } ? device.ReadBlockSizeBytes : 0,
+            InitialBlockCount = 1,
+            RewindBeforeStart = true,
+            DriveVendor = device?.Vendor,
+        };
+
+        var result = await preflightService.RunAsync(request, ct);
+        if (!result.IsReadable || result.PreflightBlocks.Count == 0 || result.PreflightBlocks[0].Length == 0)
+            return ("ReadError", $"Could not read the first block to confirm the tape: {result.ErrorMessage ?? "no data"}.");
+
+        return HeaderMatches(result.PreflightBlocks[0], expected)
+            ? (null, null)
+            : (TapeRunFailureReasons.WrongMedium,
+               "The tape in the drive is not the identified medium. Identify the tape again before starting a run.");
+    }
+
+    /// <summary>
+    /// True when the first 64 KiB of the first block (the header the API kept at identification)
+    /// hash to <paramref name="expectedSha256Hex"/>.
+    /// </summary>
+    internal static bool HeaderMatches(byte[] firstBlock, string expectedSha256Hex)
+    {
+        var header = firstBlock.AsSpan(0, Math.Min(firstBlock.Length, 64 * 1024));
+        return Convert.ToHexString(SHA256.HashData(header)).Equals(expectedSha256Hex, StringComparison.OrdinalIgnoreCase);
     }
 
     // ── Clone run ──────────────────────────────────────────────────────────────

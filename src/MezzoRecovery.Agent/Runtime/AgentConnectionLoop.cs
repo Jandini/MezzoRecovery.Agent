@@ -166,6 +166,11 @@ public sealed class AgentConnectionLoop(
                         ? AgentPaths.DefaultCacheDirectory
                         : cmd.TapeCacheDirectory;
                     fileUploader.UpdateConcurrency(cmd.MaxConcurrentFileUploads, cmd.MaxConcurrentPartsPerFile);
+                    // The API refuses runs from an agent older than its minimum (FUN-08).
+                    if (AgentVersions.IsOlderThan(version, cmd.MinimumAgentVersion))
+                        _logger.LogWarning(
+                            "This agent ({Version}) is older than the server needs ({Minimum}); runs are refused until it is updated with 'sudo mra update'.",
+                            version, cmd.MinimumAgentVersion);
                     await ReportCacheStatusAsync(hub, CancellationToken.None);
                 });
 

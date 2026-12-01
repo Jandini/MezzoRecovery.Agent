@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace MezzoRecovery.Agent.TapeOperations;
 
 /// <summary>
-/// Sends a <see cref="AgentTapePreflightResultDto"/> to the API after preflight completes,
+/// Sends a <see cref="TapePreflightResultReport"/> to the API after preflight completes,
 /// including all preflight blocks so the API-side detector pipeline has the header data it needs
 /// for media identification.
 /// <para>
@@ -21,7 +21,7 @@ public sealed class TapeMediaIdentificationReporter(ILogger<TapeMediaIdentificat
 {
     // Keyed by StableDeviceKey. ConcurrentDictionary so concurrent preflights on different
     // drives never race on the same bucket. A newer preflight overwrites a stale pending entry.
-    private readonly ConcurrentDictionary<string, AgentTapePreflightResultDto> _pending =
+    private readonly ConcurrentDictionary<string, TapePreflightResultReport> _pending =
         new(StringComparer.Ordinal);
 
     public async Task ReportAsync(
@@ -58,7 +58,7 @@ public sealed class TapeMediaIdentificationReporter(ILogger<TapeMediaIdentificat
         }
     }
 
-    private async Task<bool> TrySendAsync(HubConnection hub, AgentTapePreflightResultDto dto, CancellationToken ct)
+    private async Task<bool> TrySendAsync(HubConnection hub, TapePreflightResultReport dto, CancellationToken ct)
     {
         logger.LogDebug(
             "Sending preflight result: device={Key} succeeded={Succeeded} empty={Empty} blockSize={BlockSize} blocks={Blocks}.",
@@ -82,25 +82,23 @@ public sealed class TapeMediaIdentificationReporter(ILogger<TapeMediaIdentificat
         }
     }
 
-    private static AgentTapePreflightResultDto BuildDto(
+    private static TapePreflightResultReport BuildDto(
         AgentTapeDeviceDto device,
         PreflightResult? result,
         string? failureMessage,
-        DateTimeOffset detectedAt) => new()
-        {
-            StableDeviceKey    = device.StableDeviceKey,
-            LinuxDevicePath    = device.LinuxDevicePath,
-            PreflightSucceeded = result?.IsReadable == true,
-            IsEmpty            = result?.IsEmpty == true,
-            BlockSize          = result?.BlockSize       > 0 ? result.BlockSize       : null,
-            BlockBufferSize    = result?.BlockBufferSize > 0 ? result.BlockBufferSize : null,
-            PreflightBlocks    = result?.PreflightBlocks?.Count > 0
-                                     ? result.PreflightBlocks.ToArray()
-                                     : null,
-            ErrorMessage       = result?.IsReadable == true
-                                     ? null
-                                     : (failureMessage ?? result?.ErrorMessage ?? "Preflight failed."),
-            DetectedAt         = detectedAt,
-            TapeGeneration     = result?.TapeGeneration,
-        };
+        DateTimeOffset detectedAt) => new(
+            StableDeviceKey:    device.StableDeviceKey,
+            LinuxDevicePath:    device.LinuxDevicePath,
+            PreflightSucceeded: result?.IsReadable == true,
+            IsEmpty:            result?.IsEmpty == true,
+            BlockSize:          result?.BlockSize       > 0 ? result.BlockSize       : null,
+            BlockBufferSize:    result?.BlockBufferSize > 0 ? result.BlockBufferSize : null,
+            PreflightBlocks:    result?.PreflightBlocks?.Count > 0
+                                    ? result.PreflightBlocks.ToArray()
+                                    : null,
+            ErrorMessage:       result?.IsReadable == true
+                                    ? null
+                                    : (failureMessage ?? result?.ErrorMessage ?? "Preflight failed."),
+            DetectedAt:         detectedAt,
+            TapeGeneration:     result?.TapeGeneration);
 }

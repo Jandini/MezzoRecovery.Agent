@@ -28,7 +28,7 @@ flowchart LR
 - **Runs.** A Clone run reads the tape into one compact `.tic` file per tape file under `<cache>/runs/<runId>/`, hashes each file (SHA-256) and uploads it in 64 MiB parts. A Read run only reads and measures. One run per drive at a time.
 - **Independent phases.** Reading can be stopped while uploads continue. Uploads can be paused, resumed or stopped without touching the drive.
 - **Resume.** After a restart or reconnect the agent asks the Api for pending uploads, combines the server's completed parts with its local checkpoint file, and sends only what is missing.
-- **Native AOT.** No reflection. Every type sent or received must be listed in a source-generated JSON context, or it fails at run time: protocol types in `AgentProtocolJsonContext` from the `MezzoRecovery.Contracts` package, agent-local types (config, credentials, upload checkpoints, the preflight result) in `AgentJsonContext` (`Contracts/`).
+- **Native AOT.** No reflection. Every type sent or received must be listed in a source-generated JSON context, or it fails at run time: protocol types in `AgentProtocolJsonContext` from the `MezzoRecovery.Contracts` package, agent-local types (config, credentials, upload checkpoints) in `AgentJsonContext` (`Contracts/`).
 
 Full description, message tables and sequence diagrams: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md), sections 5 to 7. Known issues: [docs/ISSUES-AND-IMPROVEMENTS.md](../docs/ISSUES-AND-IMPROVEMENTS.md) (BUG-03, BUG-04, BUG-05, BUG-11 are in this repository).
 

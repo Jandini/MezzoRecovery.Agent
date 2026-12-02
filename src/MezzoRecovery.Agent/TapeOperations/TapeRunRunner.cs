@@ -328,6 +328,9 @@ public sealed class TapeRunRunner(
         return Convert.ToHexString(SHA256.HashData(header)).Equals(expectedSha256Hex, StringComparison.OrdinalIgnoreCase);
     }
 
+    // Used when the API sends no threshold (an API older than FUN-02).
+    private const long DefaultPauseReadingBelowFreeBytes = 5L * 1_073_741_824L;
+
     // ── Clone run ──────────────────────────────────────────────────────────────
 
     private async Task<TapeCloneResult> RunCloneAsync(
@@ -346,12 +349,28 @@ public sealed class TapeRunRunner(
 
         effectiveBufferSize = Math.Max(512, effectiveBufferSize);
 
+        TapeCloneStats? lastStats = null;
+        var cacheGate = new CacheSpaceGate(
+            runDir,
+            command.PauseReadingBelowFreeBytes ?? DefaultPauseReadingBelowFreeBytes,
+            async reason =>
+            {
+                op.ReadingPausedReason = reason;
+                if (lastStats is { } stats)
+                    await ReportProgressAsync(hub, command, op, stats, TapeOperationTypes.Clone);
+            },
+            logger,
+            path => Runtime.AgentConnectionLoop.ProbeDirectory(path).FreeBytes,
+            checkInterval: TimeSpan.FromSeconds(2),
+            pollInterval: TimeSpan.FromSeconds(10));
+
         var request = new TapeToImageRequest
         {
             TapeDevicePath    = command.NonRewindingDevicePath,
             ImageFilePath     = runDir,
             SplitByFile       = true,
             Force             = true,   // allow retry of same run
+            ReadGate          = cacheGate.WaitAsync,
             TapeBlockSizeBytes = effectiveBlockSize,
             BufferSizeBytes   = effectiveBufferSize,
             RewindAfterComplete = true,
@@ -370,6 +389,7 @@ public sealed class TapeRunRunner(
 
             UpdateOpStats(op, p.Stats);
             UpdateDevicePhase(hub, command, p.Phase, p.Stats);
+            lastStats = p.Stats;
 
             if ((p.Stats.BytesProcessed > 0 || p.Stats.BlocksProcessed > 0)
                 && Interlocked.Exchange(ref staleCleared, 1) == 0)
@@ -490,8 +510,9 @@ public sealed class TapeRunRunner(
                 CurrentBlock:                op.LastBlocksRead,
                 CurrentFileIndex:            stats.CurrentFileNumber,
                 CurrentOperationType:        operationType,
-                ReadThroughputBytesPerSecond: throughput > 0 ? throughput : null,
-                UploadThroughputBytesPerSecond: null));
+                ReadThroughputBytesPerSecond: throughput > 0 && op.ReadingPausedReason is null ? throughput : null,
+                UploadThroughputBytesPerSecond: null,
+                ReadingPausedReason: op.ReadingPausedReason));
 
         var mainOpId = command.CloneOperationId ?? command.ReadOperationId;
         if (mainOpId.HasValue)

@@ -634,7 +634,7 @@ public sealed class AgentConnectionLoop(
         }
     }
 
-    private static (long? FreeBytes, string? Error) ProbeDirectory(string? path)
+    internal static (long? FreeBytes, string? Error) ProbeDirectory(string? path)
     {
         if (string.IsNullOrEmpty(path))
             return (null, null);

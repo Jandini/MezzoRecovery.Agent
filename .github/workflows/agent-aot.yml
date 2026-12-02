@@ -14,6 +14,11 @@ name: Agent AOT publish and deploy
 #   NUGET_TOKEN     - PAT with read:packages (MezzoRecovery.TapeDrive from GitHub Packages)
 #   FTP_HOSTNAME, FTP_USERNAME, FTP_PASSWORD, FTP_PORT - download host SSH login
 #   FTP_KNOWN_HOSTS - pinned host key: output of `ssh-keyscan -p <port> <host>`
+#   RELEASE_SIGNING_KEY - release signing private key (PEM, ECDSA P-256)
+#
+# The deploy job signs every file (FILE.sig, deploy/sign-release.sh) and checks the signatures against
+# deploy/release-signing.pub.pem before upload. install and `mra update` verify the binary with that
+# key. The .sha256 files stay for agents older than signing, whose `mra update` checks only them.
 
 on:
   push:
@@ -220,11 +225,21 @@ jobs:
     permissions:
       contents: read
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: deploy
+          path: src
+
       - uses: actions/download-artifact@v7
         with:
           pattern: mra-linux*
           merge-multiple: true
           path: staged
+
+      - name: Sign release
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: bash src/deploy/sign-release.sh src/deploy/release-signing.pub.pem staged install
 
       - name: Publish Agent
         env:
@@ -246,7 +261,4 @@ jobs:
 
           rsync -az --checksum --timeout=60 \
             -e "sshpass -e ssh -p ${PORT} -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${KNOWN_HOSTS} -o ServerAliveInterval=15 -o ServerAliveCountMax=5 -o ConnectTimeout=30" \
-            staged/mra-linux-x64 staged/mra-linux-x64.sha256 \
-            staged/mra-linux-x64-legacy staged/mra-linux-x64-legacy.sha256 \
-            staged/install staged/version.json \
-            "${FTP_USER}@${FTP_HOST}:${TARGET}/"
+            staged/ "${FTP_USER}@${FTP_HOST}:${TARGET}/"

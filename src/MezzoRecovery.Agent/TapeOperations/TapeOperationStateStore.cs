@@ -143,7 +143,7 @@ public sealed class TapeOperationStateStore
         // The tape run this operation reads for; null for media actions and preflight.
         public Guid? RunId { get; init; }
 
-        // Linked to Cts — cancelling Cts also cancels this one.
+        // Linked to Cts - cancelling Cts also cancels this one.
         // Cancelled independently by StopTapeRunReading (stop reading, continue uploads).
         public CancellationTokenSource ReadingCts { get; } =
             CancellationTokenSource.CreateLinkedTokenSource(cts.Token);

@@ -8,7 +8,7 @@ namespace MezzoRecovery.Agent.TapeOperations;
 
 /// <summary>
 /// Tracks per-file boundaries during a tape run and sends file lifecycle events to the
-/// API over AgentHub. One instance per run — dispose after the run completes.
+/// API over AgentHub. One instance per run - dispose after the run completes.
 ///
 /// Design mirrors the old <c>TapeSegmentReporter</c>:
 ///   - All hub work is enqueued into an unbounded channel consumed by a single task.
@@ -16,7 +16,7 @@ namespace MezzoRecovery.Agent.TapeOperations;
 ///   - Hub messages are sent in strict enqueue order (Created before Completed).
 ///   - In Clone mode, completed files are handed off to <c>TapeFileHasher</c>.
 ///
-/// Clone runs: <c>OnSegmentClosed</c> is the sole authoritative completion signal — fired
+/// Clone runs: <c>OnSegmentClosed</c> is the sole authoritative completion signal - fired
 /// by <c>TapeImageSplitWriter</c> when each segment stream is actually closed. Progress
 /// only drives live display and <c>StartNewAsync</c>; it never completes a file.
 ///
@@ -41,7 +41,6 @@ internal sealed class TapeFileReporter : IAsyncDisposable
 
     private readonly Task _consumer;
 
-    // ── Consumer-only state ───────────────────────────────────────────────────
     private Guid?          _currentFileId;
     private int            _currentFileNumber;
     private DateTimeOffset _fileStartedAt;
@@ -65,8 +64,6 @@ internal sealed class TapeFileReporter : IAsyncDisposable
         _consumer       = ConsumeAsync();
     }
 
-    // ── Public API ─────────────────────────────────────────────────────────────
-
     /// <summary>
     /// Called from the progress callback (hot path). Enqueues work; never blocks.
     /// </summary>
@@ -89,7 +86,7 @@ internal sealed class TapeFileReporter : IAsyncDisposable
         => _queue.Writer.TryWrite(() => ProcessSegmentClosedAsync(hub, segmentIndex, filemarkAfter));
 
     /// <summary>
-    /// Clone runs: drain fence — segment callbacks have already completed the last file.
+    /// Clone runs: drain fence - segment callbacks have already completed the last file.
     /// Verify runs: completes the last open file at end-of-tape and awaits the send.
     /// </summary>
     public Task OnReadFinishedAsync(HubConnection hub, TapeCloneStats finalStats, DateTimeOffset now)
@@ -116,15 +113,11 @@ internal sealed class TapeFileReporter : IAsyncDisposable
             ? EnqueueAndWaitAsync(() => Task.CompletedTask)
             : EnqueueAndWaitAsync(() => ProcessStoppedAsync(hub, now, "Tape run was cancelled."));
 
-    // ── IAsyncDisposable ───────────────────────────────────────────────────────
-
     public async ValueTask DisposeAsync()
     {
         _queue.Writer.TryComplete();
         await _consumer;
     }
-
-    // ── Consumer ───────────────────────────────────────────────────────────────
 
     private async Task ConsumeAsync()
     {
@@ -134,8 +127,6 @@ internal sealed class TapeFileReporter : IAsyncDisposable
             catch (Exception ex) { _logger.LogWarning(ex, "TapeFileReporter work item threw."); }
         }
     }
-
-    // ── Work items ─────────────────────────────────────────────────────────────
 
     private async Task ProcessProgressAsync(
         HubConnection hub,
@@ -147,7 +138,7 @@ internal sealed class TapeFileReporter : IAsyncDisposable
         _lastKnownTotalBlocks = totalBlocks;
 
         // File transition: complete the outgoing file before opening the next.
-        // Clone runs skip this — ProcessSegmentClosedAsync is the authoritative completion.
+        // Clone runs skip this - ProcessSegmentClosedAsync is the authoritative completion.
         if (!_isClone && _currentFileId is not null && file != _currentFileNumber)
             await CompleteCurrentAsync(hub, now,
                 bytesAtBoundary:  (totalBytes  - bytesInFile)  - _fileStartBytesTotal,
@@ -237,8 +228,6 @@ internal sealed class TapeFileReporter : IAsyncDisposable
         else
             await ProcessTerminalAsync(hub, succeeded: false, errorMessage, now);
     }
-
-    // ── File lifecycle helpers ─────────────────────────────────────────────────
 
     private async Task StartNewAsync(
         HubConnection hub, int file,
@@ -340,8 +329,6 @@ internal sealed class TapeFileReporter : IAsyncDisposable
                 UploadOperationId: _command.UploadOperationId));
         }
     }
-
-    // ── Utilities ─────────────────────────────────────────────────────────────
 
     private Task EnqueueAndWaitAsync(Func<Task> work)
     {

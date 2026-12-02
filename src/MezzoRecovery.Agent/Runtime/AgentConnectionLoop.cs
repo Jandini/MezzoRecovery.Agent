@@ -52,7 +52,7 @@ public sealed class AgentConnectionLoop(
             return;
         }
 
-        // Initialise the uploader with credentials (once — hub updated on each connect).
+        // Initialise the uploader with credentials (once - hub updated on each connect).
         fileUploader.Initialize(baseUri, cred.AgentId, cred.ClientSecret,
             cacheDirectory: _tapeCacheDirectory ?? AgentPaths.DefaultCacheDirectory);
 
@@ -116,7 +116,7 @@ public sealed class AgentConnectionLoop(
                     fileHasher.SetHub(hub!);
                     fileUploader.SetHub(hub!);
 
-                    // Physical devices may have changed while we were disconnected —
+                    // Physical devices may have changed while we were disconnected -
                     // rescan SCSI hosts before republishing so new/removed drives are detected.
                     try
                     {
@@ -139,7 +139,7 @@ public sealed class AgentConnectionLoop(
                             await runReports.FlushAsync(hub!);
                             await reportPublisher.PublishActiveOperationsAsync(hub!, CancellationToken.None);
                             await ResumePendingUploadsAsync(baseUri, cred, CancellationToken.None);
-                            // Fire preflight for any tape that was loaded while we were offline —
+                            // Fire preflight for any tape that was loaded while we were offline -
                             // we can't assume the same cartridge is still present.
                             _ = TriggerReconnectPreflightAsync(hub!);
                             _logger.LogInformation("Re-registration completed after reconnect.");
@@ -157,8 +157,6 @@ public sealed class AgentConnectionLoop(
                         }
                     }
                 };
-
-                // ── Hub handlers ───────────────────────────────────────────────
 
                 hub.On<AgentConfigCommand>(AgentClientMethods.UpdateAgentConfig, async cmd =>
                 {
@@ -360,9 +358,9 @@ public sealed class AgentConnectionLoop(
             }
             catch (AgentAuthException ex)
             {
-                // 401 from the token endpoint means credentials are invalid/revoked — not a transient
+                // 401 from the token endpoint means credentials are invalid/revoked - not a transient
                 // network error. Jump immediately to max backoff so a misconfigured agent does not
-                // hammer the token endpoint every 2–4 seconds on every process restart.
+                // hammer the token endpoint every 2-4 seconds on every process restart.
                 failureBackoff = TimeSpan.FromSeconds(maxFailureBackoffSeconds);
                 _logger.LogError(ex, "Agent authentication rejected. Backing off {Delay}. Stop the agent and re-enroll to fix.", failureBackoff);
                 try
@@ -424,7 +422,7 @@ public sealed class AgentConnectionLoop(
             await Task.Delay(TimeSpan.FromMilliseconds(500));
             foreach (var device in deviceStore.Snapshot())
             {
-                // Only devices with a tape loaded need preflight — we can't assume the
+                // Only devices with a tape loaded need preflight - we can't assume the
                 // same cartridge is present as before the disconnect.
                 if (device.MediaStatus is TapeMediaStatus.NoMedia or TapeMediaStatus.Unknown)
                     continue;
@@ -555,7 +553,7 @@ public sealed class AgentConnectionLoop(
             var enqueued = 0;
             foreach (var item in pending)
             {
-                // Skip uploads that are paused — they will remain paused until explicitly resumed.
+                // Skip uploads that are paused - they will remain paused until explicitly resumed.
                 if (item.IsPaused)
                 {
                     _logger.LogInformation(

@@ -28,6 +28,18 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Check comment and text style
+        shell: bash
+        env:
+          LC_ALL: C.UTF-8
+        run: |
+          # ARC-19: no em or en dashes and no banner or section-divider comments in C# and Razor files.
+          if grep -rnP --include='*.cs' --include='*.razor' --exclude-dir=bin --exclude-dir=obj \
+            '[\x{2013}\x{2014}]|^\s*//\s*(\x{2500}{2}|[-=*]{3,})|^\s*@\*\s*\x{2500}{2}' .; then
+            echo "::error::Use an ASCII hyphen instead of em or en dashes, and remove banner comments (lines above)."
+            exit 1
+          fi
+
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "10.0.x"

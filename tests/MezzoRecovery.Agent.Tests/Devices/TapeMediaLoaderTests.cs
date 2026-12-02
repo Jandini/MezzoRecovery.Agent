@@ -108,7 +108,7 @@ public sealed class TapeMediaLoaderComputeTests
     {
         var preflightAt = DateTimeOffset.UtcNow.AddMinutes(-1);
 
-        // TapePreflightRunner stores 0 (not null) when no data block was read — that is
+        // TapePreflightRunner stores 0 (not null) when no data block was read - that is
         // the confirmed-blank-tape sentinel.  Compute maps 0 → Empty.
         var status = TapeMediaLoader.Compute(
             AgentTapeDeviceStatus.Ready,
@@ -127,7 +127,7 @@ public sealed class TapeMediaLoaderComputeTests
     {
         var preflightAt = DateTimeOffset.UtcNow.AddMinutes(-1);
 
-        // Ambiguous preflight result (null buffer, no error, no no-media since) — treated
+        // Ambiguous preflight result (null buffer, no error, no no-media since) - treated
         // as needing re-identification → Identifying.
         var status = TapeMediaLoader.Compute(
             AgentTapeDeviceStatus.Ready,
@@ -205,7 +205,7 @@ public sealed class TapeMediaLoaderComputeTests
     [Fact]
     public void GMT_CLN_on_ready_drive_is_ignored_falls_through_to_preflight_history()
     {
-        // GMT_CLN (cleaning required) is unreliable on Linux — the flag is ignored.
+        // GMT_CLN (cleaning required) is unreliable on Linux - the flag is ignored.
         // The state machine falls through to preflight history: current preflight with
         // no error and no detected buffer size returns Identifying (preflight will re-run).
         var status = TapeMediaLoader.Compute(
@@ -407,7 +407,7 @@ public sealed class TapeMediaLoaderObserveTests
     [Fact]
     public void Transport_operation_without_no_media_does_not_retrigger_preflight()
     {
-        // After a rewind or fast-forward, no no-media is observed — the tape never left
+        // After a rewind or fast-forward, no no-media is observed - the tape never left
         // the drive. Preflight must NOT re-trigger even though the tape position changed.
         var (loader, trigger, store, _) = BuildLoader();
         var device = BuildDevice();
@@ -522,7 +522,7 @@ public sealed class TapeMediaLoaderObserveTests
         var (loader, trigger, store, _) = BuildLoader();
         var device = BuildDevice();
         store.ReplaceAll([device]);
-        // History present — normal auto-trigger would be suppressed; force bypasses it.
+        // History present - normal auto-trigger would be suppressed; force bypasses it.
         store.UpdatePreflightResult(device.StableDeviceKey, 32768, 65536, null, DateTimeOffset.UtcNow.AddMinutes(-1));
 
         var fresh = store.GetByStableKey(device.StableDeviceKey)!;
@@ -542,7 +542,7 @@ public sealed class TapeMediaLoaderObserveTests
         loader.Observe(hub: null!, store.GetByStableKey(device.StableDeviceKey)!, TapeGstatFlags.Online, AgentTapeDeviceStatus.Ready);
 
         Assert.Single(trigger.StartedFor);
-        // Auto-trigger defers rewind decision to the runner's configured default — no force.
+        // Auto-trigger defers rewind decision to the runner's configured default - no force.
         Assert.False(trigger.RewindFlags[0]);
     }
 
@@ -572,7 +572,7 @@ public sealed class TapeMediaLoaderObserveTests
 
         // No-media recorded (door open implies no media).
         loader.Observe(hub: null!, store.GetByStableKey(device.StableDeviceKey)!, TapeGstatFlags.DoorOpen, AgentTapeDeviceStatus.NoMedia);
-        // Forget — no-media tracker is cleared.
+        // Forget - no-media tracker is cleared.
         loader.ForgetDevice(device.StableDeviceKey);
 
         // Ready after forget: no no-media in tracker and LastPreflightAt is present

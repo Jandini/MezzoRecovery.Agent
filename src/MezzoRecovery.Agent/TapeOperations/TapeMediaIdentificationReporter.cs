@@ -13,7 +13,7 @@ namespace MezzoRecovery.Agent.TapeOperations;
 /// <para>
 /// Reports that cannot be delivered (e.g. because the SignalR connection dropped mid-send) are
 /// kept as pending and retried automatically when the connection is restored via
-/// <see cref="RetryPendingAsync"/>. At most one pending report is kept per drive — a newer
+/// <see cref="RetryPendingAsync"/>. At most one pending report is kept per drive - a newer
 /// preflight result always replaces an older one.
 /// </para>
 /// </summary>

@@ -104,7 +104,7 @@ public sealed class TapeMediaControlService(
         if (!state.TryRegister(op))
         {
             logger.LogWarning(
-                "ExecuteTapeMediaAction {Action}: race — another op registered first.",
+                "ExecuteTapeMediaAction {Action}: race - another op registered first.",
                 command.OperationType);
             // Correct the pending Busy state we published; fire-and-forget is fine here
             // since the race winner will publish its own state imminently.

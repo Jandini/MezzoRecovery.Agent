@@ -145,7 +145,7 @@ public sealed class DeviceReportPublisher(
     /// cache, then reconcile live operations with the API.
     /// </summary>
     /// <param name="forcePreflight">
-    /// When <c>true</c> identification is triggered regardless of preflight history — used
+    /// When <c>true</c> identification is triggered regardless of preflight history - used
     /// by the operator's explicit Refresh button so a previously-errored tape is re-identified
     /// without needing a physical eject/reload cycle.
     /// </param>

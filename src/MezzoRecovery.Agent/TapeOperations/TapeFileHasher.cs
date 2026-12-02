@@ -45,8 +45,6 @@ public sealed class TapeFileHasher(
     /// </summary>
     public Task StartAsync(CancellationToken ct) => ConsumeAsync(ct);
 
-    // ── Consumer ───────────────────────────────────────────────────────────────
-
     private async Task ConsumeAsync(CancellationToken ct)
     {
         await foreach (var item in _queue.Reader.ReadAllAsync(ct))
@@ -99,7 +97,7 @@ public sealed class TapeFileHasher(
                 "Hub not connected; skipping ReportTapeFileHashCompleted for file {FileId}.", item.FileId);
         }
 
-        // Always forward to uploader, even if hash failed — the file may still be uploadable.
+        // Always forward to uploader, even if hash failed - the file may still be uploadable.
         logger.LogInformation(
             "Forwarding file {FileId} to uploader (hash {HashStatus}).",
             item.FileId, hashHex is not null ? "ok" : "failed");

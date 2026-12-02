@@ -82,7 +82,7 @@ public sealed class TapeDeviceStatusPoller(
 
             if (operationState.IsDeviceBusyByStableKey(device.StableDeviceKey))
             {
-                // Don't probe a busy device — let the in-flight operation own the device.
+                // Don't probe a busy device - let the in-flight operation own the device.
                 // We still feed the loader so the derived MediaStatus tracks the active op.
                 status = device.Status;
                 flags = null;

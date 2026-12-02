@@ -112,8 +112,6 @@ public sealed class TapeRunRunner(
         }
     }
 
-    // ── Main run ───────────────────────────────────────────────────────────────
-
     private async Task RunAsync(HubConnection hub, StartTapeRunCommand command)
     {
         // Start checked the drive; a second operation that slipped in since is caught by TryRegister below.
@@ -170,11 +168,9 @@ public sealed class TapeRunRunner(
 
         try
         {
-            // ── Step 1: Preflight ──────────────────────────────────────────────
             if (!await RunPreflightStepAsync(hub, command, runOp.ReadingToken))
                 return;
 
-            // ── Step 2: Clone / Read ───────────────────────────────────────────
             var mainOpId = command.CloneOperationId ?? command.ReadOperationId;
             if (mainOpId.HasValue)
                 await HubSendAsync(hub, AgentHubMethods.ReportTapeOperationStarted,
@@ -254,8 +250,6 @@ public sealed class TapeRunRunner(
             }
         }
     }
-
-    // ── Preflight step ─────────────────────────────────────────────────────────
 
     /// <summary>
     /// Confirms the tape in the drive is the one identified before the run (FUN-03). False when the
@@ -339,8 +333,6 @@ public sealed class TapeRunRunner(
     // Used when the API sends no threshold (an API older than FUN-02).
     private const long DefaultPauseReadingBelowFreeBytes = 5L * 1_073_741_824L;
 
-    // ── Clone run ──────────────────────────────────────────────────────────────
-
     private async Task<TapeCloneResult> RunCloneAsync(
         HubConnection hub,
         StartTapeRunCommand command,
@@ -410,8 +402,6 @@ public sealed class TapeRunRunner(
         return await cloneService.CloneToImageAsync(request, progress, ct);
     }
 
-    // ── Read-only (verify) run ─────────────────────────────────────────────────
-
     private async Task<TapeCloneResult> RunReadAsync(
         HubConnection hub,
         StartTapeRunCommand command,
@@ -451,8 +441,6 @@ public sealed class TapeRunRunner(
 
         return await verifyService.VerifyTapeAsync(request, progress, ct);
     }
-
-    // ── Progress helpers ───────────────────────────────────────────────────────
 
     private static void UpdateOpStats(
         TapeOperationStateStore.RunningOperation op, TapeCloneStats s)
@@ -547,8 +535,6 @@ public sealed class TapeRunRunner(
                 DateTimeOffset.UtcNow))
             logger.LogDebug("Recorded read error on device {Key}.", command.StableDeviceKey);
     }
-
-    // ── Hub helpers ────────────────────────────────────────────────────────────
 
     // Kept in the outbox until the Api confirms it (BUG-04); the token is not used, a report is never dropped.
     private Task SendRunCompletedAsync(

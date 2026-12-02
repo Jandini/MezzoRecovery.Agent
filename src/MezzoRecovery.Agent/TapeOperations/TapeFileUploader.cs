@@ -13,8 +13,8 @@ namespace MezzoRecovery.Agent.TapeOperations;
 /// <see cref="TapeMultipartFileUploader"/>, and publishes aggregate progress via SignalR.
 ///
 /// Limits (configurable via constructor, defaults shown):
-///   MaxConcurrentFileUploads = 2   — at most 2 files uploading simultaneously
-///   MaxGlobalPartUploads     = 8   — at most 8 S3 part uploads in flight across all files
+///   MaxConcurrentFileUploads = 2   - at most 2 files uploading simultaneously
+///   MaxGlobalPartUploads     = 8   - at most 8 S3 part uploads in flight across all files
 ///
 /// Public interface preserved for backward compatibility with AgentConnectionLoop:
 ///   Initialize / SetHub / Enqueue / StartAsync / CancelRunUploads
@@ -28,8 +28,7 @@ public sealed class TapeFileUploader(
     int maxGlobalPartUploads = 4,
     int maxConcurrentPartsPerFile = 4) : IDisposable
 {
-    // ── Work item (mirrors legacy shape for AgentConnectionLoop compatibility) ──
-
+    // Keeps the shape AgentConnectionLoop queues for upload resume.
     public sealed record WorkItem(
         Guid   FileId,
         Guid   RunId,
@@ -37,8 +36,6 @@ public sealed class TapeFileUploader(
         long   FileSizeBytes,
         Guid?  UploadOperationId,
         Guid?  ExistingUploadSessionId = null);
-
-    // ── Scheduling state ──────────────────────────────────────────────────────
 
     private readonly Channel<WorkItem> _queue =
         Channel.CreateBounded<WorkItem>(new BoundedChannelOptions(1000)
@@ -58,7 +55,6 @@ public sealed class TapeFileUploader(
     private readonly ConcurrentDictionary<Guid, CancellationTokenSource> _runCancellationSources = new();
     private readonly ConcurrentDictionary<Guid, TapeMultipartFileUploader> _activeUploaders = new();
 
-    // ── Shared HTTP clients (one set per process — HttpClient is designed for reuse) ──
     //
     // Creating a new HttpClient per file upload leaks sockets and defeats connection pooling.
     // These three instances are shared across all concurrent file uploads for their lifetime.
@@ -68,7 +64,7 @@ public sealed class TapeFileUploader(
     // Control-plane API calls: token, session lifecycle, part completion reports.
     private readonly HttpClient _apiHttpClient     = new() { Timeout = TimeSpan.FromSeconds(30) };
     private readonly HttpClient _sessionHttpClient = new() { Timeout = TimeSpan.FromSeconds(30) };
-    // S3 part PUTs — 30-minute ceiling; the per-part stall watchdog always fires first.
+    // S3 part PUTs - 30-minute ceiling; the per-part stall watchdog always fires first.
     // Keep-alive pings detect silent TCP hangs (e.g. firewall/NAT killing idle connections)
     // within 15 s rather than waiting for the OS-level TCP timeout.
     private readonly HttpClient _partHttpClient = new(new SocketsHttpHandler
@@ -79,20 +75,14 @@ public sealed class TapeFileUploader(
     })
     { Timeout = TimeSpan.FromMinutes(30) };
 
-    // ── Credentials + cache ───────────────────────────────────────────────────
-
     private Uri?    _baseUri;
     private Guid    _agentId;
     private string? _clientSecret;
     private AgentTokenCache? _tokens;
     private string  _cacheDirectory = "/opt/mezzorecovery-cache";
 
-    // ── Hub ───────────────────────────────────────────────────────────────────
-
     private volatile HubConnection? _hub;
     private static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(1);
-
-    // ── Public API ────────────────────────────────────────────────────────────
 
     public void Initialize(Uri baseUri, Guid agentId, string clientSecret, string? cacheDirectory = null)
     {
@@ -154,7 +144,7 @@ public sealed class TapeFileUploader(
 
     /// <summary>
     /// Returns true when a file is currently being uploaded (slot acquired and task running).
-    /// Use as a cheap early-out before Enqueue to cut queue churn on reconnect — not as the
+    /// Use as a cheap early-out before Enqueue to cut queue churn on reconnect - not as the
     /// sole race guard (the scheduler's TryAdd is the authoritative duplicate check).
     /// </summary>
     public bool IsActivelyUploading(Guid fileId) => _activeUploaders.ContainsKey(fileId);
@@ -169,11 +159,9 @@ public sealed class TapeFileUploader(
 
     /// <summary>
     /// Starts the scheduler loop. Returns a Task that completes when <paramref name="ct"/> is cancelled.
-    /// Called once by AgentConnectionLoop. Does NOT wrap in Task.Run — the caller observes the task.
+    /// Called once by AgentConnectionLoop. Does NOT wrap in Task.Run - the caller observes the task.
     /// </summary>
     public Task StartAsync(CancellationToken ct) => ScheduleAsync(ct);
-
-    // ── Scheduler ─────────────────────────────────────────────────────────────
 
     private async Task ScheduleAsync(CancellationToken ct)
     {
@@ -217,7 +205,7 @@ public sealed class TapeFileUploader(
                 // Prune completed tasks.
                 activeTasks.RemoveAll(t => t.IsCompleted);
 
-                // Capture the current semaphore before acquiring — UpdateConcurrency may replace
+                // Capture the current semaphore before acquiring - UpdateConcurrency may replace
                 // the field while we hold a slot; we must release exactly what we acquired.
                 var fileSlot = _fileUploadSemaphore;
                 await fileSlot.WaitAsync(ct);
@@ -294,11 +282,9 @@ public sealed class TapeFileUploader(
         catch (OperationCanceledException) { }
     }
 
-    // ── Progress publisher ────────────────────────────────────────────────────
-
     // Heartbeat: fires every second. Calls ComputeThroughputSnapshot() on each active uploader
     // (consumes the interval byte accumulator and computes EWMA rate), then sends the current
-    // byte position and speed to the API. This is the sole progress reporting path — there is
+    // byte position and speed to the API. This is the sole progress reporting path - there is
     // no per-part immediate push, which keeps all hub calls observable and cancellation-safe.
     private async Task PublishProgressAsync(CancellationToken ct)
     {
@@ -333,8 +319,6 @@ public sealed class TapeFileUploader(
         catch (OperationCanceledException) { }
     }
 
-    // ── Factory ───────────────────────────────────────────────────────────────
-
     private TapeMultipartFileUploader CreateUploader()
     {
         // API client wrappers are lightweight (stateless method dispatchers); creating one
@@ -353,8 +337,6 @@ public sealed class TapeFileUploader(
             logger:                    loggerFactory.CreateLogger<TapeMultipartFileUploader>(),
             maxConcurrentPartsPerFile: _maxConcurrentPartsPerFile);
     }
-
-    // ── Disposal ──────────────────────────────────────────────────────────────
 
     public void Dispose()
     {

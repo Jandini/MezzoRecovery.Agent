@@ -155,6 +155,9 @@ public sealed class TapeOperationStateStore
         public long LastElapsedSeconds;
         public DateTimeOffset? LastProgressAt;
 
+        // A TapeRunPauseReasons value while the clone holds its tape read (FUN-02).
+        public volatile string? ReadingPausedReason;
+
         // Set by the runner while the underlying service is in a rewind sub-step.
         // volatile because flips happen on a worker thread but are read from the
         // status poller thread via TapeMediaLoader.Observe.

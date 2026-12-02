@@ -157,30 +157,6 @@ public sealed class AgentTapeDeviceDto
     public int ReadBufferSizeBytes { get; set; } = 65536;
 }
 
-public sealed class AgentTapePreflightResultDto
-{
-    [JsonPropertyName("stableDeviceKey")]    public string StableDeviceKey    { get; set; } = string.Empty;
-    [JsonPropertyName("linuxDevicePath")]    public string LinuxDevicePath    { get; set; } = string.Empty;
-    [JsonPropertyName("preflightSucceeded")] public bool   PreflightSucceeded { get; set; }
-    [JsonPropertyName("isEmpty")]            public bool   IsEmpty            { get; set; }
-    [JsonPropertyName("blockSize")]          public int?   BlockSize          { get; set; }
-    [JsonPropertyName("blockBufferSize")]    public int?   BlockBufferSize    { get; set; }
-    /// <summary>
-    /// All blocks returned by <see cref="IPreflightService"/> (up to InitialBlockCount).
-    /// Detectors that need only the first block read <c>PreflightBlocks[0]</c>;
-    /// future detectors may inspect further blocks.
-    /// </summary>
-    [JsonPropertyName("preflightBlocks")]    public byte[][]? PreflightBlocks { get; set; }
-    [JsonPropertyName("errorMessage")]       public string? ErrorMessage      { get; set; }
-    [JsonPropertyName("detectedAt")]         public DateTimeOffset DetectedAt { get; set; }
-
-    /// <summary>
-    /// Human-readable generation of the tape just read (e.g. "LTO-5"), decoded from the
-    /// drive's density code obtained from the physical medium during preflight.
-    /// </summary>
-    [JsonPropertyName("tapeGeneration")]     public string? TapeGeneration    { get; set; }
-}
-
 /// <summary>
 /// The agent's own JSON types: local files and the hub messages not yet in MezzoRecovery.Contracts.
 /// The SignalR connection chains it with <see cref="AgentProtocolJsonContext"/>.
@@ -195,6 +171,5 @@ public sealed class AgentTapePreflightResultDto
 [JsonSerializable(typeof(AgentTapeDeviceDto))]
 [JsonSerializable(typeof(AgentTapeDeviceDto[]))]
 [JsonSerializable(typeof(TapeMediaStatus))]
-[JsonSerializable(typeof(AgentTapePreflightResultDto))]
 [JsonSerializable(typeof(byte[][]))]
 internal partial class AgentJsonContext : JsonSerializerContext;

@@ -20,6 +20,8 @@ public sealed class DeviceReportPublisher(
     ILogger<DeviceReportPublisher> logger)
 {
     private volatile string? _lastPublishedFingerprint;
+    private volatile bool _faultReported;
+    private volatile string? _lastReportedFault;
     /// <summary>
     /// Runs a full discovery sweep (slow, opens devices, refreshes everything),
     /// stores the result, and reports it to the API. Skips probing devices that
@@ -34,6 +36,7 @@ public sealed class DeviceReportPublisher(
         {
             var busyKeys = operationState.SnapshotBusyStableKeys();
             var devices = discovery.DiscoverDevices(busyKeys);
+            await ReportDiscoveryFaultAsync(hub, discovery.LastError, ct);
 
             // Drop loader trackers for devices that vanished between sweeps.
             foreach (var goneKey in store.StableKeysMissingFrom(devices))
@@ -63,6 +66,29 @@ public sealed class DeviceReportPublisher(
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to publish full device discovery.");
+        }
+    }
+
+    /// <summary>
+    /// Shows a failed discovery on the agent card and clears it once discovery works again (FUN-12).
+    /// The first sweep after start always reports, so a fault fixed while the agent was down clears.
+    /// </summary>
+    private async Task ReportDiscoveryFaultAsync(HubConnection hub, string? fault, CancellationToken ct)
+    {
+        if (_faultReported && fault == _lastReportedFault)
+            return;
+
+        try
+        {
+            await hub.InvokeAsync(AgentHubMethods.ReportAgentFault,
+                new AgentFaultReport(AgentFaultSources.DeviceDiscovery, fault, DateTimeOffset.UtcNow), ct);
+            _lastReportedFault = fault;
+            _faultReported = true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // An API older than FUN-12 has no such hub method; the fault stays in the agent log.
+            logger.LogDebug(ex, "Could not report the device discovery fault to the API.");
         }
     }
 

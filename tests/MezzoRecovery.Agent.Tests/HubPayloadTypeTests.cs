@@ -19,7 +19,7 @@ public sealed class HubPayloadTypeTests
         typeof(PauseTapeRunUploadCommand), typeof(ResumeTapeRunUploadCommand), typeof(StopTapeRunReadingCommand),
         typeof(ExecuteTapeMediaActionCommand), typeof(UpdateTapeDeviceReadSettingsCommand),
         typeof(TapeDeviceReport[]), typeof(ActiveOperationSnapshot[]), typeof(TapeMediaActionResultReport),
-        typeof(AgentTapePreflightResultDto),
+        typeof(TapePreflightResultReport), typeof(AgentFaultReport),
         typeof(TapeRunProgressReport), typeof(TapeRunCompletedReport),
         typeof(TapeOperationStartedReport), typeof(TapeOperationProgressReport), typeof(TapeOperationCompletedReport),
         typeof(TapeFileCreatedReport), typeof(TapeFileReadProgressReport), typeof(TapeFileReadCompletedReport),

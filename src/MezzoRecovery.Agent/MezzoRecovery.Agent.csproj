@@ -60,9 +60,9 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="MezzoRecovery.TapeDrive" Version="0.2.1-arc-14-tape-types.7" Condition=" '$(UseProjectReference)' != 'true' or !Exists($(MezzoRecoveryTapeDriveProject)) " />
-		<PackageReference Include="MezzoRecovery.Tape" Version="0.1.0-fun-02-cache-pause.46" Condition=" '$(UseProjectReference)' != 'true' or !Exists($(MezzoRecoveryTapeProject)) " />
-		<PackageReference Include="MezzoRecovery.Contracts" Version="0.1.0-fun-02-cache-pause.4" Condition=" '$(UseProjectReference)' != 'true' or !Exists($(MezzoRecoveryContractsProject)) " />
+		<PackageReference Include="MezzoRecovery.TapeDrive" Version="0.2.1-main.7" Condition=" '$(UseProjectReference)' != 'true' or !Exists($(MezzoRecoveryTapeDriveProject)) " />
+		<PackageReference Include="MezzoRecovery.Tape" Version="0.1.0-main.45" Condition=" '$(UseProjectReference)' != 'true' or !Exists($(MezzoRecoveryTapeProject)) " />
+		<PackageReference Include="MezzoRecovery.Contracts" Version="0.1.0-main.4" Condition=" '$(UseProjectReference)' != 'true' or !Exists($(MezzoRecoveryContractsProject)) " />
 	</ItemGroup>
 
 </Project>

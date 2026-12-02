@@ -38,8 +38,44 @@ public sealed class TapeRunRunner(
     // Lets CancelTapeRun map RunId → DeviceId without the device ever knowing.
     private readonly ConcurrentDictionary<Guid, Guid> _runToDevice = new();
 
-    public void Start(HubConnection hub, StartTapeRunCommand command) =>
+    /// <summary>
+    /// Checks the drive and starts the run in the background. The answer goes back to the API as the
+    /// command's result (ARC-04). A refusal is also kept as a completion report, so an API that missed the
+    /// answer still learns the outcome. A start for a run that is already running here is accepted again.
+    /// </summary>
+    public AgentCommandResult Start(HubConnection hub, StartTapeRunCommand command)
+    {
+        if (_runToDevice.ContainsKey(command.RunId))
+            return AgentCommandResult.Done;
+
+        if (CheckCanStart(command) is { } refused)
+        {
+            logger.LogWarning("StartTapeRun {RunId} refused: {Message}", command.RunId, refused.Message);
+            _ = SendRunCompletedAsync(hub, command.RunId, false, refused.Reason, refused.Message, CancellationToken.None);
+            return refused;
+        }
+
         _ = RunAsync(hub, command);
+        return AgentCommandResult.Done;
+    }
+
+    private AgentCommandResult? CheckCanStart(StartTapeRunCommand command)
+    {
+        if (string.IsNullOrWhiteSpace(command.NonRewindingDevicePath))
+            return AgentCommandResult.Refused("InvalidPath", "Non-rewinding device path is required.");
+
+        if (state.Get(command.TapeDeviceId) is not null)
+            return AgentCommandResult.Refused("DeviceBusy", "Device already has an operation in progress.");
+
+        var snapshot = deviceStore.GetByStableKey(command.StableDeviceKey);
+        if (snapshot is null)
+            return null;
+        if (snapshot.Status == AgentTapeDeviceStatus.Busy || snapshot.MediaStatus.IsBusy())
+            return AgentCommandResult.Refused("DeviceBusy", "Device is busy with another operation.");
+        if (snapshot.Status == AgentTapeDeviceStatus.NoMedia || snapshot.MediaStatus == TapeMediaStatus.NoMedia)
+            return AgentCommandResult.Refused("NoMedia", "No tape media loaded.");
+        return null;
+    }
 
     /// <summary>
     /// Cancels the run whose ID matches <paramref name="runId"/>. Safe to call from
@@ -80,39 +116,8 @@ public sealed class TapeRunRunner(
 
     private async Task RunAsync(HubConnection hub, StartTapeRunCommand command)
     {
-        // ── Pre-flight guards ──────────────────────────────────────────────────
-
-        if (string.IsNullOrWhiteSpace(command.NonRewindingDevicePath))
-        {
-            await SendRunCompletedAsync(hub, command.RunId, false, "InvalidPath",
-                "Non-rewinding device path is required.", CancellationToken.None);
-            return;
-        }
-
-        if (state.Get(command.TapeDeviceId) is not null)
-        {
-            await SendRunCompletedAsync(hub, command.RunId, false, "DeviceBusy",
-                "Device already has an operation in progress.", CancellationToken.None);
-            return;
-        }
-
+        // Start checked the drive; a second operation that slipped in since is caught by TryRegister below.
         var snapshot = deviceStore.GetByStableKey(command.StableDeviceKey);
-        if (snapshot is not null)
-        {
-            if (snapshot.Status == AgentTapeDeviceStatus.Busy || snapshot.MediaStatus.IsBusy())
-            {
-                await SendRunCompletedAsync(hub, command.RunId, false, "DeviceBusy",
-                    "Device is busy with another operation.", CancellationToken.None);
-                return;
-            }
-            if (snapshot.Status == AgentTapeDeviceStatus.NoMedia
-                || snapshot.MediaStatus == TapeMediaStatus.NoMedia)
-            {
-                await SendRunCompletedAsync(hub, command.RunId, false, "NoMedia",
-                    "No tape media loaded.", CancellationToken.None);
-                return;
-            }
-        }
 
         using var deviceLock = await locks.AcquireAsync(command.StableDeviceKey, CancellationToken.None);
 
@@ -137,7 +142,10 @@ public sealed class TapeRunRunner(
             startedAt,
             effectiveBlockSize,
             effectiveBufferSize,
-            cts);
+            cts)
+        {
+            RunId = command.RunId,
+        };
 
         if (!state.TryRegister(runOp))
         {

@@ -19,54 +19,51 @@ public sealed class TapeMediaControlService(
     TapeMediaLoader mediaLoader,
     ILogger<TapeMediaControlService> logger)
 {
-    public void Execute(HubConnection hub, ExecuteTapeMediaActionCommand command) =>
+    /// <summary>
+    /// Checks the drive and starts the action in the background. The answer goes back to the API as the
+    /// command's result (ARC-04); the action's outcome follows as a media action report.
+    /// </summary>
+    public AgentCommandResult Execute(HubConnection hub, ExecuteTapeMediaActionCommand command)
+    {
+        if (CheckCanExecute(command) is { } refused)
+        {
+            logger.LogWarning(
+                "ExecuteTapeMediaAction {Action} refused for device {DeviceId}: {Message}",
+                command.OperationType, command.TapeDeviceId, refused.Message);
+            return refused;
+        }
+
         _ = Task.Run(() => RunAsync(hub, command));
+        return AgentCommandResult.Done;
+    }
+
+    private AgentCommandResult? CheckCanExecute(ExecuteTapeMediaActionCommand command)
+    {
+        if (string.IsNullOrWhiteSpace(command.NonRewindingDevicePath))
+            return AgentCommandResult.Refused("InvalidPath", "The drive has no non-rewinding device path.");
+
+        // State-store guard: blocks concurrent ops tracked by the agent.
+        if (state.Get(command.TapeDeviceId) is not null)
+            return AgentCommandResult.Refused("DeviceBusy", "The drive is busy with another operation.");
+
+        // Cache-based guard: avoids sending commands to a physically absent or busy tape
+        // without the latency of an MTIOCGET ioctl. Hardware errors (drive actually busy,
+        // no media) are caught when the action runs.
+        var cacheSnapshot = deviceStore.GetByStableKey(command.StableDeviceKey);
+        if (cacheSnapshot is null)
+            return null;
+        if (cacheSnapshot.Status == AgentTapeDeviceStatus.Busy || cacheSnapshot.MediaStatus.IsBusy())
+            return AgentCommandResult.Refused("DeviceBusy", "The drive is busy with another operation.");
+        if (cacheSnapshot.Status == AgentTapeDeviceStatus.NoMedia || cacheSnapshot.MediaStatus == TapeMediaStatus.NoMedia)
+            return AgentCommandResult.Refused("NoMedia", "No tape is loaded in the drive.");
+        return null;
+    }
 
     private async Task RunAsync(HubConnection hub, ExecuteTapeMediaActionCommand command)
     {
         logger.LogInformation(
             "ExecuteTapeMediaAction {Action}: RunAsync started for device {DeviceId}.",
             command.OperationType, command.TapeDeviceId);
-
-        if (string.IsNullOrWhiteSpace(command.NonRewindingDevicePath))
-        {
-            logger.LogWarning(
-                "ExecuteTapeMediaAction {Action}: non-rewinding device path is required.",
-                command.OperationType);
-            return;
-        }
-
-        // State-store guard: blocks concurrent ops tracked by the agent.
-        if (state.Get(command.TapeDeviceId) is not null)
-        {
-            logger.LogWarning(
-                "ExecuteTapeMediaAction {Action}: device {DeviceId} already busy (state store).",
-                command.OperationType, command.TapeDeviceId);
-            return;
-        }
-
-        // Cache-based guard: avoids sending commands to a physically absent or busy tape
-        // without the latency of an MTIOCGET ioctl. Hardware errors (drive actually busy,
-        // no media) are caught in the try block below.
-        var cacheSnapshot = deviceStore.GetByStableKey(command.StableDeviceKey);
-        if (cacheSnapshot is not null)
-        {
-            if (cacheSnapshot.Status == AgentTapeDeviceStatus.Busy || cacheSnapshot.MediaStatus.IsBusy())
-            {
-                logger.LogWarning(
-                    "ExecuteTapeMediaAction {Action}: device {DeviceId} busy per cached state; rejecting.",
-                    command.OperationType, command.TapeDeviceId);
-                return;
-            }
-            if (cacheSnapshot.Status == AgentTapeDeviceStatus.NoMedia
-                || cacheSnapshot.MediaStatus == TapeMediaStatus.NoMedia)
-            {
-                logger.LogWarning(
-                    "ExecuteTapeMediaAction {Action}: no media on device {DeviceId} per cached state; rejecting.",
-                    command.OperationType, command.TapeDeviceId);
-                return;
-            }
-        }
 
         // Immediately surface the in-motion state before acquiring the lock so the UI
         // responds without waiting for lock acquisition or tape hardware latency.

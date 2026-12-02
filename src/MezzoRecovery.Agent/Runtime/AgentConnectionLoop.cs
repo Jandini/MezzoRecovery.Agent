@@ -225,70 +225,73 @@ public sealed class AgentConnectionLoop(
                     }
                 });
 
-                hub.On<StartTapeRunCommand>(AgentClientMethods.StartTapeRun, command =>
+                // Run, upload and media commands answer with an AgentCommandResult (ARC-04): the API waits
+                // for it to know the command arrived. Each handler only checks and hands off, so it answers fast.
+                hub.On<StartTapeRunCommand, AgentCommandResult>(AgentClientMethods.StartTapeRun, command =>
                 {
                     _logger.LogInformation(
                         "StartTapeRun received: run {RunId} type={RunType} device {DeviceId}.",
                         command.RunId, command.RunType, command.TapeDeviceId);
-                    tapeRunRunner.Start(hub!, command);
-                    return Task.CompletedTask;
+                    return Task.FromResult(tapeRunRunner.Start(hub!, command));
                 });
 
-                hub.On<CancelTapeRunCommand>(AgentClientMethods.CancelTapeRun, async command =>
+                hub.On<CancelTapeRunCommand, AgentCommandResult>(AgentClientMethods.CancelTapeRun, command =>
                 {
                     _logger.LogInformation("CancelTapeRun received for run {RunId}.", command.RunId);
                     tapeRunRunner.RequestCancel(command.RunId);
                     // Immediately report the updated operation snapshot so the API and UI
                     // know the cancel was received even before the run terminates.
-                    await reportPublisher.PublishActiveOperationsAsync(hub!, CancellationToken.None);
+                    _ = reportPublisher.PublishActiveOperationsAsync(hub!, CancellationToken.None);
+                    return AgentCommandResult.Done;
                 });
 
-                hub.On<CancelTapeRunUploadsCommand>(AgentClientMethods.CancelTapeRunUploads, command =>
+                hub.On<CancelTapeRunUploadsCommand, AgentCommandResult>(AgentClientMethods.CancelTapeRunUploads, command =>
                 {
                     _logger.LogInformation("CancelTapeRunUploads received for run {RunId}.", command.RunId);
                     fileUploader.CancelRunUploads(command.RunId);
-                    return Task.CompletedTask;
+                    return Task.FromResult(AgentCommandResult.Done);
                 });
 
-                hub.On<ResumeRunUploadsCommand>(AgentClientMethods.ResumeRunUploads, async command =>
+                hub.On<ResumeRunUploadsCommand, AgentCommandResult>(AgentClientMethods.ResumeRunUploads, command =>
                 {
                     _logger.LogInformation("ResumeRunUploads received for run {RunId}.", command.RunId);
                     fileUploader.ResumeRunUploads(command.RunId);
-                    await ResumePendingUploadsAsync(baseUri, cred, ct, runId: command.RunId);
+                    _ = ResumePendingUploadsAsync(baseUri, cred, ct, runId: command.RunId);
+                    return Task.FromResult(AgentCommandResult.Done);
                 });
 
-                hub.On<PauseTapeRunUploadCommand>(AgentClientMethods.PauseTapeRunUpload, command =>
+                hub.On<PauseTapeRunUploadCommand, AgentCommandResult>(AgentClientMethods.PauseTapeRunUpload, command =>
                 {
                     _logger.LogInformation("PauseTapeRunUpload received for run {RunId}.", command.RunId);
                     fileUploader.PauseRunUpload(command.RunId);
-                    return Task.CompletedTask;
+                    return Task.FromResult(AgentCommandResult.Done);
                 });
 
-                hub.On<ResumeTapeRunUploadCommand>(AgentClientMethods.ResumeTapeRunUpload, command =>
+                hub.On<ResumeTapeRunUploadCommand, AgentCommandResult>(AgentClientMethods.ResumeTapeRunUpload, command =>
                 {
                     _logger.LogInformation("ResumeTapeRunUpload received for run {RunId}.", command.RunId);
                     fileUploader.ResumeRunUpload(command.RunId);
-                    return Task.CompletedTask;
+                    return Task.FromResult(AgentCommandResult.Done);
                 });
 
-                hub.On<StopTapeRunReadingCommand>(AgentClientMethods.StopTapeRunReading, async command =>
+                hub.On<StopTapeRunReadingCommand, AgentCommandResult>(AgentClientMethods.StopTapeRunReading, command =>
                 {
                     _logger.LogInformation("StopTapeRunReading received for run {RunId}.", command.RunId);
                     tapeRunRunner.RequestStopReading(command.RunId);
-                    await reportPublisher.PublishActiveOperationsAsync(hub!, CancellationToken.None);
+                    _ = reportPublisher.PublishActiveOperationsAsync(hub!, CancellationToken.None);
+                    return Task.FromResult(AgentCommandResult.Done);
                 });
 
-                hub.On<ExecuteTapeMediaActionCommand>(AgentClientMethods.ExecuteTapeMediaAction, command =>
+                hub.On<ExecuteTapeMediaActionCommand, AgentCommandResult>(AgentClientMethods.ExecuteTapeMediaAction, command =>
                 {
                     _logger.LogInformation(
                         "ExecuteTapeMediaAction {Action} received for device {DeviceId}.",
                         command.OperationType,
                         command.TapeDeviceId);
-                    tapeMediaControl.Execute(hub!, command);
-                    return Task.CompletedTask;
+                    return Task.FromResult(tapeMediaControl.Execute(hub!, command));
                 });
 
-                hub.On<UpdateTapeDeviceReadSettingsCommand>(AgentClientMethods.UpdateTapeDeviceReadSettings, command =>
+                hub.On<UpdateTapeDeviceReadSettingsCommand, AgentCommandResult>(AgentClientMethods.UpdateTapeDeviceReadSettings, command =>
                 {
                     var changed = deviceStore.UpdateReadSettings(
                         command.StableDeviceKey,
@@ -302,7 +305,7 @@ public sealed class AgentConnectionLoop(
                             command.AutoDetect,
                             command.ReadBlockSizeBytes,
                             command.ReadBufferSizeBytes);
-                    return Task.CompletedTask;
+                    return Task.FromResult(AgentCommandResult.Done);
                 });
 
                 var disconnectTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

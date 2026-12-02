@@ -168,7 +168,7 @@ internal sealed class AgentTapeUploadSessionApiClient(
             body = "(unreadable)";
         }
         logger.LogWarning(
-            "{Operation} failed: HTTP {StatusCode} — {Body}",
+            "{Operation} failed: HTTP {StatusCode} - {Body}",
             operation, (int)resp.StatusCode, body);
     }
 

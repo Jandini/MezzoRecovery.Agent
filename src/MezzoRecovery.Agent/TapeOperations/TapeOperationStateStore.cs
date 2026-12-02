@@ -116,7 +116,8 @@ public sealed class TapeOperationStateStore
                 s.LastElapsedSeconds,
                 s.BlockSizeBytes,
                 s.BufferSizeBytes,
-                s.LastProgressAt))
+                s.LastProgressAt,
+                s.RunId))
             .ToArray();
 
     public sealed class RunningOperation(
@@ -139,7 +140,10 @@ public sealed class TapeOperationStateStore
         public CancellationTokenSource Cts { get; } = cts;
         public CancellationToken Token => Cts.Token;
 
-        // Linked to Cts — cancelling Cts also cancels this one.
+        // The tape run this operation reads for; null for media actions and preflight.
+        public Guid? RunId { get; init; }
+
+        // Linked to Cts - cancelling Cts also cancels this one.
         // Cancelled independently by StopTapeRunReading (stop reading, continue uploads).
         public CancellationTokenSource ReadingCts { get; } =
             CancellationTokenSource.CreateLinkedTokenSource(cts.Token);

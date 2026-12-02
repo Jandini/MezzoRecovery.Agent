@@ -17,7 +17,7 @@ namespace MezzoRecovery.Agent.Devices;
 ///   <item>autonomously triggers preflight on first sighting and on no-media → ready transitions (tape insertion).</item>
 /// </list>
 /// <para>
-/// Called by the status poller every tick and by the discovery publisher after every sweep —
+/// Called by the status poller every tick and by the discovery publisher after every sweep -
 /// both busy and idle devices, so the derived <see cref="TapeMediaStatus"/> always reflects
 /// reality even when the poller skips probing a busy device.
 /// </para>
@@ -118,7 +118,7 @@ public sealed class TapeMediaLoader(
         DateTimeOffset? lastNoMediaAt = null,
         bool isRewindActive = false)
     {
-        // 1. DR_OPEN (or the equivalent NoMedia drive status) dominates everything else —
+        // 1. DR_OPEN (or the equivalent NoMedia drive status) dominates everything else -
         //    no cartridge means no lifecycle.
         if (flags is { } f && f.HasFlag(TapeGstatFlags.DoorOpen))
             return TapeMediaStatus.NoMedia;
@@ -127,7 +127,7 @@ public sealed class TapeMediaLoader(
 
         // 2. An active operation projects directly onto the media-lifecycle state.
         //    When the runner has flagged a rewind sub-step (e.g. the rewind that wraps a
-        //    Preflight or a Read), surface Rewinding regardless of the wrapping op type —
+        //    Preflight or a Read), surface Rewinding regardless of the wrapping op type -
         //    the operator cares about what the cartridge is *doing*, not which command
         //    triggered it.
         if (activeOperationType is not null)
@@ -162,10 +162,10 @@ public sealed class TapeMediaLoader(
             {
                 > 0 => TapeMediaStatus.Ready,
                 0   => TapeMediaStatus.Empty,
-                _   => TapeMediaStatus.Identifying,  // ambiguous result — preflight will re-run
+                _   => TapeMediaStatus.Identifying,  // ambiguous result - preflight will re-run
             };
 
-        // 5. Cartridge present but not (or no longer) identified — preflight will fire
+        // 5. Cartridge present but not (or no longer) identified - preflight will fire
         //    on the same tick (first sighting or tape re-inserted after no-media).
         return TapeMediaStatus.Identifying;
     }
@@ -181,7 +181,7 @@ public sealed class TapeMediaLoader(
 
         // Fire when:
         //  a) the device has never been identified in this agent process (first sighting), OR
-        //  b) no-media was observed after the last preflight — the tape was physically absent
+        //  b) no-media was observed after the last preflight - the tape was physically absent
         //     (ejected or never present) and has now come back, so we must re-identify.
         //     This is the only signal used: transport ops (rewind / FF) do NOT trigger
         //     re-identification because no no-media observation occurs between them.

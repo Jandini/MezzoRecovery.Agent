@@ -76,7 +76,7 @@ public sealed class TapePreflightRunner(
             return;
         }
 
-        // Re-check busy state under the lock — the loader's pre-trigger check is racey.
+        // Re-check busy state under the lock - the loader's pre-trigger check is racey.
         if (state.IsDeviceBusyByStableKey(stableKey))
         {
             logger.LogDebug("Preflight skipped for {Key}: device already busy.", stableKey);
@@ -95,7 +95,7 @@ public sealed class TapePreflightRunner(
         var startedAt = DateTimeOffset.UtcNow;
         var cts = new CancellationTokenSource();
         var op = new TapeOperationStateStore.RunningOperation(
-            tapeDeviceId: Guid.NewGuid(), // synthetic — the API never sees this for Preflight
+            tapeDeviceId: Guid.NewGuid(), // synthetic - the API never sees this for Preflight
             stableDeviceKey: stableKey,
             operationType: TapeOperationTypes.Preflight,
             requestedByUserId: Guid.Empty,
@@ -112,7 +112,7 @@ public sealed class TapePreflightRunner(
 
         // Flip both hardware Status (the chip) and MediaStatus (the lifecycle row) immediately
         // so the UI doesn't wait for the next 5s poll tick. Mirrors the pattern in
-        // TapeReadRunner / TapeMediaControlService — every operation that holds the drive
+        // TapeReadRunner / TapeMediaControlService - every operation that holds the drive
         // surfaces as Busy so the chip never lies.
         var statusChanged = deviceStore.UpdateStatus(stableKey, AgentTapeDeviceStatus.Busy, "BUSY");
         var mediaChanged = deviceStore.UpdateMediaStatus(stableKey, TapeMediaStatus.Identifying);

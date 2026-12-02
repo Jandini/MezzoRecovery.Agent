@@ -15,7 +15,7 @@ namespace MezzoRecovery.Agent.TapeOperations;
 ///   GetUploadedBytes()          = completed-part bytes + bytes currently in-flight across all active part PUTs
 ///   ComputeThroughputSnapshot() = interval-based EWMA throughput; call from heartbeat timer (~1 s)
 ///
-/// Progress is published solely by the scheduler's 1 Hz heartbeat loop — no fire-and-forget
+/// Progress is published solely by the scheduler's 1 Hz heartbeat loop - no fire-and-forget
 /// callbacks are used so that all hub calls remain observable and cancellable.
 /// </summary>
 internal sealed class TapeMultipartFileUploader(
@@ -30,8 +30,6 @@ internal sealed class TapeMultipartFileUploader(
 {
     private const int MaxPartRetries = 10;
     private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(120);
-
-    // ── Progress tracking ─────────────────────────────────────────────────────
 
     // Bytes from fully completed parts.
     private long _completedBytes;
@@ -51,14 +49,10 @@ internal sealed class TapeMultipartFileUploader(
     private long _totalBytes;
     private bool _done;
 
-    // ── Signed-URL cache ──────────────────────────────────────────────────────
-
     // Pre-signed URLs are batch-obtained before the upload loop starts, eliminating
     // one API round-trip per part while a concurrency slot is held.
     // ConcurrentDictionary because multiple part tasks access it simultaneously.
     private static readonly TimeSpan SignedUrlRefreshBuffer = TimeSpan.FromMinutes(5);
-
-    // ── Public surface ────────────────────────────────────────────────────────
 
     public Guid FileId { get; private set; }
     public Guid RunId  { get; private set; }
@@ -96,8 +90,6 @@ internal sealed class TapeMultipartFileUploader(
 
         return smoothed > 100 ? smoothed : null;
     }
-
-    // ── Upload entry point ────────────────────────────────────────────────────
 
     public async Task UploadAsync(UploadWorkItem workItem, CancellationToken runCt, CancellationToken globalCt)
     {
@@ -138,8 +130,6 @@ internal sealed class TapeMultipartFileUploader(
             "Upload session {SessionId}: {TotalParts} parts of {PartSize} MB each for file {FileId}.",
             session.UploadSessionId, session.TotalParts, session.PartSizeBytes / 1_048_576, workItem.FileId);
 
-        // ── Reconcile checkpoint ──────────────────────────────────────────────
-
         var checkpoint = await checkpointStore.LoadAsync(workItem.RunId, workItem.FileId, ct)
                          ?? new UploadCheckpoint
                          {
@@ -153,7 +143,7 @@ internal sealed class TapeMultipartFileUploader(
                          };
 
         // Discard stale part ETags when the S3 session changed (e.g. after stop+resume).
-        // Old ETags are invalid for the new session — merging them would make the agent
+        // Old ETags are invalid for the new session - merging them would make the agent
         // think all parts are done and call CompleteMultipartUpload with wrong ETags.
         // Check both the DB session GUID and the underlying S3 upload ID: a new S3 upload
         // can be created for the same DB session (same GUID) when a stopped run resumes.
@@ -179,8 +169,6 @@ internal sealed class TapeMultipartFileUploader(
         var seedBytes = allCompleted.Keys.Sum(pn =>
             Math.Clamp(workItem.FileSizeBytes - (long)(pn - 1) * session.PartSizeBytes, 0, session.PartSizeBytes));
         Interlocked.Exchange(ref _completedBytes, seedBytes);
-
-        // ── Upload missing parts ──────────────────────────────────────────────
 
         var totalParts   = session.TotalParts;
         var missingParts = Enumerable.Range(1, totalParts).Where(p => !allCompleted.ContainsKey(p)).ToList();
@@ -246,18 +234,16 @@ internal sealed class TapeMultipartFileUploader(
             }
 
             // Defensive check: all part tasks completed without throwing but allCompleted
-            // is short — indicates a logic bug rather than a transient failure.
+            // is short - indicates a logic bug rather than a transient failure.
             if (allCompleted.Count != totalParts)
             {
                 logger.LogError(
                     "Upload incomplete after WhenAll: {Completed}/{Total} parts for file {FileId}. " +
-                    "This is a bug — some part tasks succeeded without recording completion.",
+                    "This is a bug - some part tasks succeeded without recording completion.",
                     allCompleted.Count, totalParts, workItem.FileId);
                 return;
             }
         }
-
-        // ── Complete session ──────────────────────────────────────────────────
 
         var finalToken = await GetOrRefreshTokenAsync(ct) ?? token;
         var result = await sessionClient.CompleteSessionAsync(baseUri, finalToken, session.UploadSessionId, ct);
@@ -275,8 +261,6 @@ internal sealed class TapeMultipartFileUploader(
 
         _done = true;
     }
-
-    // ── Batch-sign all missing parts upfront ──────────────────────────────────
 
     private async Task<ConcurrentDictionary<int, SignedPartDto>> BatchSignPartsAsync(
         StartUploadSessionResponse session,
@@ -321,8 +305,6 @@ internal sealed class TapeMultipartFileUploader(
         return cache;
     }
 
-    // ── Get or refresh a signed URL for a part ────────────────────────────────
-
     private async Task<SignedPartDto?> GetOrRefreshSignedUrlAsync(
         Guid uploadSessionId,
         int partNumber,
@@ -354,8 +336,6 @@ internal sealed class TapeMultipartFileUploader(
         return resp.Parts[0];
     }
 
-    // ── Part upload ───────────────────────────────────────────────────────────
-
     private async Task UploadPartWithRetryAsync(
         UploadWorkItem workItem,
         StartUploadSessionResponse session,
@@ -386,7 +366,7 @@ internal sealed class TapeMultipartFileUploader(
                 long attemptBytes = 0;
 
                 // Sliding-window stall CTS: each byte arrival resets the deadline to StallTimeout
-                // from now, so a slow-but-active upload is never cancelled — only genuine silence
+                // from now, so a slow-but-active upload is never cancelled - only genuine silence
                 // (no bytes for StallTimeout) triggers the stall path.
                 using var stallCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 stallCts.CancelAfter(StallTimeout);
@@ -430,7 +410,7 @@ internal sealed class TapeMultipartFileUploader(
                     if (etag is null)
                     {
                         _partAttemptBytes[partNumber] = 0;
-                        // Evict the cached URL on PUT failure — a 403 may mean the URL expired.
+                        // Evict the cached URL on PUT failure - a 403 may mean the URL expired.
                         signedUrlCache.TryRemove(partNumber, out _);
                         if (attempt < MaxPartRetries)
                         {
@@ -442,8 +422,6 @@ internal sealed class TapeMultipartFileUploader(
                         }
                         continue;
                     }
-
-                    // ── Part succeeded ────────────────────────────────────────
 
                     var currentToken = await GetOrRefreshTokenAsync(ct);
                     var partConfirmed = await sessionClient.CompletePartAsync(
@@ -595,8 +573,6 @@ internal sealed class TapeMultipartFileUploader(
             throw;
         }
     }
-
-    // ── Token refresh (cached with double-checked locking) ────────────────────
 
     private async Task AbortSessionSilentlyAsync(Guid uploadSessionId, Guid fileId)
     {

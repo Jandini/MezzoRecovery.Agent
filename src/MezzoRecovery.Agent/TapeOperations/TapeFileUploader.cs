@@ -28,7 +28,7 @@ public sealed class TapeFileUploader(
     int maxGlobalPartUploads = 4,
     int maxConcurrentPartsPerFile = 4) : IDisposable
 {
-    // Keeps the shape AgentConnectionLoop queues for upload resume.
+    // Keeps the shape AgentReconnectResume queues for upload resume.
     public sealed record WorkItem(
         Guid   FileId,
         Guid   RunId,
@@ -323,18 +323,30 @@ public sealed class TapeFileUploader(
     {
         // API client wrappers are lightweight (stateless method dispatchers); creating one
         // per file is fine. The underlying HttpClient instances are shared across all uploads.
+        var sessionClient = new AgentTapeUploadSessionApiClient(
+            _sessionHttpClient,
+            loggerFactory.CreateLogger<AgentTapeUploadSessionApiClient>());
+        var checkpointStore = new TapeUploadCheckpointStore(
+            _cacheDirectory,
+            loggerFactory.CreateLogger<TapeUploadCheckpointStore>());
+        var globalPartSemaphore = _globalPartSemaphore;
+        // The signer and the part uploader log under the multipart uploader's category.
+        var uploaderLogger = loggerFactory.CreateLogger<TapeMultipartFileUploader>();
+        var signer = new TapeUploadPartSigner(_baseUri!, _tokens!, sessionClient, uploaderLogger);
+        // Counters of this one file, shared by the part uploader that feeds them and the uploader that reports them.
+        var progress = new TapeUploadProgress();
+        var partUploader = new TapeUploadPartUploader(
+            _baseUri!, _tokens!, sessionClient, checkpointStore, signer, progress,
+            globalPartSemaphore, _partHttpClient, uploaderLogger);
         return new TapeMultipartFileUploader(
             baseUri:                   _baseUri!,
             tokens:                    _tokens!,
-            sessionClient:             new AgentTapeUploadSessionApiClient(
-                                           _sessionHttpClient,
-                                           loggerFactory.CreateLogger<AgentTapeUploadSessionApiClient>()),
-            checkpointStore:           new TapeUploadCheckpointStore(
-                                           _cacheDirectory,
-                                           loggerFactory.CreateLogger<TapeUploadCheckpointStore>()),
-            globalPartSemaphore:       _globalPartSemaphore,
-            partUploadHttpClient:      _partHttpClient,
-            logger:                    loggerFactory.CreateLogger<TapeMultipartFileUploader>(),
+            sessionClient:             sessionClient,
+            checkpointStore:           checkpointStore,
+            signer:                    signer,
+            partUploader:              partUploader,
+            progress:                  progress,
+            logger:                    uploaderLogger,
             maxConcurrentPartsPerFile: _maxConcurrentPartsPerFile);
     }
 

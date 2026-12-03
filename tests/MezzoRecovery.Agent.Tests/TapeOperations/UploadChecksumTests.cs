@@ -20,7 +20,7 @@ public sealed class UploadChecksumTests
         {
             await File.WriteAllBytesAsync(path, bytes);
 
-            var checksum = await TapeMultipartFileUploader.HashPartAsync(path, offset, length, CancellationToken.None);
+            var checksum = await TapeUploadPartUploader.HashPartAsync(path, offset, length, CancellationToken.None);
 
             Assert.Equal(Convert.ToBase64String(SHA256.HashData(bytes.AsSpan((int)offset, (int)length))), checksum);
         }
@@ -39,7 +39,7 @@ public sealed class UploadChecksumTests
             await File.WriteAllBytesAsync(path, new byte[10]);
 
             await Assert.ThrowsAsync<EndOfStreamException>(() =>
-                TapeMultipartFileUploader.HashPartAsync(path, 5, 10, CancellationToken.None));
+                TapeUploadPartUploader.HashPartAsync(path, 5, 10, CancellationToken.None));
         }
         finally
         {

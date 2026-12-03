@@ -3,7 +3,6 @@ using MezzoRecovery.Agent.Configuration;
 using MezzoRecovery.Agent.Devices;
 using MezzoRecovery.Agent.Runtime;
 using MezzoRecovery.Agent.TapeOperations;
-using MezzoRecovery.TapeDrive.Abstractions;
 using Microsoft.Extensions.Logging;
 
 namespace MezzoRecovery.Agent.Commands.Run;
@@ -13,14 +12,13 @@ internal sealed class RunCommandHandler(
     DeviceReportPublisher reportPublisher,
     TapeDeviceStatusPoller statusPoller,
     DeviceDiscoveryOptions discoveryOptions,
-    IScsiHostEnumerator scsiEnumerator,
-    IScsiTapeDeviceManager scsiTapeDeviceManager,
-    TapeRunRunner tapeRunRunner,
     RunReportOutbox runReports,
-    TapeMediaControlService tapeMediaControl,
-    AgentDeviceStateStore deviceStore,
     TapeFileHasher fileHasher,
-    TapeFileUploader fileUploader)
+    TapeFileUploader fileUploader,
+    AgentCacheStatusReporter cacheStatus,
+    ScsiTapeRescanner scsiRescanner,
+    AgentCommandHandlers commandHandlers,
+    AgentReconnectResume resume)
 {
     public static readonly Option<string?> Config = new("--config")
     {
@@ -49,14 +47,13 @@ internal sealed class RunCommandHandler(
             reportPublisher,
             statusPoller,
             discoveryOptions,
-            scsiEnumerator,
-            scsiTapeDeviceManager,
-            tapeRunRunner,
             runReports,
-            tapeMediaControl,
-            deviceStore,
             fileHasher,
             fileUploader,
+            cacheStatus,
+            scsiRescanner,
+            commandHandlers,
+            resume,
             loggerFactory.CreateLogger<AgentConnectionLoop>());
         await loop.RunAsync(ct);
         return 0;

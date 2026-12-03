@@ -360,7 +360,7 @@ public sealed class TapeRunRunner(
                     await ReportProgressAsync(hub, command, op, stats, TapeOperationTypes.Clone);
             },
             logger,
-            path => Runtime.AgentConnectionLoop.ProbeDirectory(path).FreeBytes,
+            path => Runtime.AgentCacheStatusReporter.ProbeDirectory(path).FreeBytes,
             checkInterval: TimeSpan.FromSeconds(2),
             pollInterval: TimeSpan.FromSeconds(10));
 

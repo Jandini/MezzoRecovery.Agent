@@ -45,7 +45,7 @@ public sealed class TapeMediaIdentificationReporter(ILogger<TapeMediaIdentificat
 
     /// <summary>
     /// Sends any reports that failed during the previous connection.
-    /// Called by <c>AgentConnectionLoop</c> immediately after re-registration completes so
+    /// Called by <c>AgentReconnectResume</c> immediately after re-registration completes so
     /// tape-identification records on the server are updated even when the original send was
     /// lost during a transient disconnect.
     /// </summary>

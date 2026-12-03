@@ -125,10 +125,10 @@ This downloads the latest `mra-linux-x64` from `https://mezzorecovery.com/agent/
 src/MezzoRecovery.Agent/        Agent executable (.NET 10, Native AOT, assembly name mra)
   AgentCli.cs, Program.cs       Command line
   Commands/                     enroll, run, status, version, update, restart
-  Runtime/                      AgentConnectionLoop (hub connection, command handlers, upload resume), ProcessLock
+  Runtime/                      AgentConnectionLoop (hub connection, reconnect, heartbeat), AgentCommandHandlers (hub commands), AgentReconnectResume (re-registration, upload resume), cache status reporter, SCSI rescanner, ProcessLock
   Api/                          HTTP clients: enroll, token, pending uploads, upload sessions
   Devices/                      Discovery, status poller, device state store, report publisher, media loader
-  TapeOperations/               Run runner, file reporter, hasher, upload scheduler, multipart uploader, checkpoints, media control, preflight
+  TapeOperations/               Run runner, file reporter, hasher, upload scheduler, multipart uploader (session, part signer, part uploader, progress), checkpoints, media control, preflight
   Contracts/                    Agent-local JSON types and AgentJsonContext (protocol types are in MezzoRecovery.Contracts)
   Configuration/                Config loader and option classes
   Identity/                     Machine id, credentials, fingerprint

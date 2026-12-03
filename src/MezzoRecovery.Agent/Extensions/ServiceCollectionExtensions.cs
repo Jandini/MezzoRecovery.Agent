@@ -6,6 +6,7 @@ using MezzoRecovery.Agent.Commands.Update;
 using MezzoRecovery.Agent.Commands.Version;
 using MezzoRecovery.Agent.Configuration;
 using MezzoRecovery.Agent.Devices;
+using MezzoRecovery.Agent.Runtime;
 using MezzoRecovery.Agent.TapeOperations;
 using MezzoRecovery.Tape.Services;
 using MezzoRecovery.TapeDrive.Abstractions;
@@ -56,5 +57,9 @@ internal static class ServiceCollectionExtensions
             .AddSingleton<RunReportOutbox>()
             .AddSingleton<TapeRunRunner>()
             .AddSingleton<TapeMediaControlService>()
-            .AddSingleton<StopOperationHandler>();
+            .AddSingleton<StopOperationHandler>()
+            .AddSingleton<AgentCacheStatusReporter>()
+            .AddSingleton<ScsiTapeRescanner>()
+            .AddSingleton<AgentReconnectResume>()
+            .AddSingleton<AgentCommandHandlers>();
 }

@@ -68,17 +68,22 @@ internal sealed partial class UpdateCommandHandler(ILoggerFactory loggerFactory)
             return 1;
         }
 
+        // A build without the release key cannot check a download, so it does not update (SEC-09).
+        if (ReleaseSignature.EmbeddedPublicKeyPem() is not { } publicKeyPem)
+        {
+            Console.Error.WriteLine("This mra build has no release signing key, so it cannot verify an update. Reinstall with the install script.");
+            return 5;
+        }
+
         var binFileName = SelectBinaryFileName(rid, logger);
-        var checksumFileName = $"{binFileName}.sha256";
         var binUrl = $"{DownloadBaseUrl}/{binFileName}";
-        var checksumUrl = $"{DownloadBaseUrl}/{checksumFileName}";
+        var signatureUrl = $"{binUrl}.sig";
         var installPath = Path.Combine(InstallDir, BinaryName);
 
         // Temp file must be on the same filesystem as the target so File.Move
         // uses rename(2) rather than falling back to a byte-copy, which would
         // fail with ETXTBSY when the running binary is the update target.
         var tmp = Path.Combine(InstallDir, $".{BinaryName}.new");
-        var tmpChecksum = Path.GetTempFileName();
         try
         {
             using var http = new HttpClient();
@@ -89,20 +94,19 @@ internal sealed partial class UpdateCommandHandler(ILoggerFactory loggerFactory)
             using (var fileStream = File.Create(tmp))
                 await binStream.CopyToAsync(fileStream, ct);
 
-            logger.LogInformation("Downloading checksum...");
-            using (var csStream = await http.GetStreamAsync(checksumUrl, ct))
-            using (var csFile = File.Create(tmpChecksum))
-                await csStream.CopyToAsync(csFile, ct);
+            logger.LogInformation("Downloading signature...");
+            var signature = await http.GetByteArrayAsync(signatureUrl, ct);
 
-            var expected = (await File.ReadAllTextAsync(tmpChecksum, ct)).Split(' ', 2)[0].Trim();
-            var actual = await ComputeSha256Async(tmp, ct);
-            if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+            bool verified;
+            await using (var downloaded = File.OpenRead(tmp))
+                verified = ReleaseSignature.Verify(publicKeyPem, downloaded, signature);
+            if (!verified)
             {
-                Console.Error.WriteLine($"Checksum mismatch. Expected: {expected}  Got: {actual}");
+                Console.Error.WriteLine($"Signature check failed for {binFileName}. The download was not installed.");
                 return 4;
             }
 
-            logger.LogInformation("Checksum verified.");
+            logger.LogInformation("Signature verified.");
 
             // Resolve which service name is active, trying current then legacy.
             var activeService = ResolveActiveService(logger);
@@ -173,7 +177,6 @@ internal sealed partial class UpdateCommandHandler(ILoggerFactory loggerFactory)
         finally
         {
             if (File.Exists(tmp)) File.Delete(tmp);
-            if (File.Exists(tmpChecksum)) File.Delete(tmpChecksum);
         }
     }
 
@@ -246,14 +249,6 @@ internal sealed partial class UpdateCommandHandler(ILoggerFactory loggerFactory)
         {
             return null;
         }
-    }
-
-    private static async Task<string> ComputeSha256Async(string path, CancellationToken ct)
-    {
-        using var sha = System.Security.Cryptography.SHA256.Create();
-        await using var stream = File.OpenRead(path);
-        var hash = await sha.ComputeHashAsync(stream, ct);
-        return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
     // Matches a version pair such as "2.35" anywhere in a line.

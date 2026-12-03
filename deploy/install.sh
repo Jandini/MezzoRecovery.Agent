@@ -6,6 +6,22 @@ set -euo pipefail
 
 MEZZO_CODE="${1:-}"
 
+# Release signing public key (DER, base64). The deploy job puts it in from deploy/release-signing.pub.pem.
+RELEASE_PUBLIC_KEY='__RELEASE_PUBLIC_KEY__'
+
+# Checks FILE against its detached signature SIG (ECDSA P-256 over SHA-256) with the key above.
+verify_signature() {
+  local file="$1" sig="$2" dir rc=1
+  dir="$(mktemp -d)" || return 1
+  if printf '%s' "${RELEASE_PUBLIC_KEY}" | base64 -d > "${dir}/key.der" 2>/dev/null \
+    && openssl pkey -pubin -inform DER -in "${dir}/key.der" -out "${dir}/key.pem" 2>/dev/null \
+    && openssl dgst -sha256 -verify "${dir}/key.pem" -signature "${sig}" "${file}" >/dev/null 2>&1; then
+    rc=0
+  fi
+  rm -rf "${dir}"
+  return "${rc}"
+}
+
 if [ -z "${MEZZO_CODE}" ]; then
   echo "Usage: sudo bash install.sh ENROLLMENT_CODE" >&2
   exit 1
@@ -18,6 +34,11 @@ fi
 
 if ! command -v systemctl >/dev/null 2>&1; then
   echo "systemd is required." >&2
+  exit 1
+fi
+
+if ! command -v openssl >/dev/null 2>&1; then
+  echo "openssl is required to verify the download. Install it (for example: apt-get install openssl) and run again." >&2
   exit 1
 fi
 
@@ -57,18 +78,16 @@ else
 fi
 
 TMP_BIN="$(mktemp)"
-TMP_CHECKSUM="$(mktemp)"
-trap 'rm -f "${TMP_BIN}" "${TMP_CHECKSUM}"' EXIT
+TMP_SIG="$(mktemp)"
+trap 'rm -f "${TMP_BIN}" "${TMP_SIG}"' EXIT
 
 echo "Downloading mra binary..."
 curl -fsSL "${DOWNLOAD_BASE}/${BIN_NAME}" -o "${TMP_BIN}"
 
-echo "Verifying checksum..."
-curl -fsSL "${DOWNLOAD_BASE}/${BIN_NAME}.sha256" -o "${TMP_CHECKSUM}"
-EXPECTED="$(awk '{print $1}' "${TMP_CHECKSUM}")"
-ACTUAL="$(sha256sum "${TMP_BIN}" | awk '{print $1}')"
-if [ "${EXPECTED}" != "${ACTUAL}" ]; then
-  echo "Checksum mismatch. Expected: ${EXPECTED}  Got: ${ACTUAL}" >&2
+echo "Verifying signature..."
+curl -fsSL "${DOWNLOAD_BASE}/${BIN_NAME}.sig" -o "${TMP_SIG}"
+if ! verify_signature "${TMP_BIN}" "${TMP_SIG}"; then
+  echo "Signature check failed for ${BIN_NAME}. The download was not installed." >&2
   exit 4
 fi
 

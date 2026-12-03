@@ -51,7 +51,7 @@ curl -fsSL https://mezzorecovery.com/agent/install | sudo bash -s CODE
 Replace `CODE` with the 8-character code shown in the UI (e.g. `MK7P9D`). The code is one-time use and expires in 15 minutes.
 
 The installer:
-1. Downloads `mra-linux-x64` and verifies its SHA-256 checksum
+1. Downloads `mra-linux-x64` (or `mra-linux-x64-legacy` on glibc older than 2.32) and verifies its release signature (`.sig`, needs `openssl`)
 2. Installs the binary to `/opt/mezzorecovery-agent/mra`
 3. Creates a `/usr/local/bin/mra` symlink so `mra` is available in `$PATH`
 4. Writes config to `/etc/mezzorecovery-agent/agent.json`
@@ -117,7 +117,7 @@ To update the agent binary in place without re-enrolling:
 sudo mra update
 ```
 
-This downloads the latest `mra-linux-x64` from `https://mezzorecovery.com/agent/`, verifies the SHA-256 checksum, replaces the binary, refreshes the symlink, and restarts the service. Config, credentials, and machine identity are preserved.
+This downloads the latest `mra-linux-x64` from `https://mezzorecovery.com/agent/`, verifies its release signature against the public key compiled into the running `mra`, replaces the binary, refreshes the symlink, and restarts the service. Config, credentials, and machine identity are preserved. A failed signature check installs nothing (exit 4); a build without a key refuses to update (exit 5).
 
 ## Repository layout
 
@@ -135,6 +135,8 @@ src/MezzoRecovery.Agent/        Agent executable (.NET 10, Native AOT, assembly 
   Logging/, Extensions/         Console formatter, DI registration
 tests/MezzoRecovery.Agent.Tests/
 deploy/install.sh               Bootstrap installer
+deploy/sign-release.sh          Signs the release in the deploy job
+deploy/release-signing.pub.pem  Release signing public key (also compiled into mra)
 ```
 
 ## Build and test
@@ -153,8 +155,12 @@ Built by GitHub Actions and deployed to `https://mezzorecovery.com/agent/`:
 |------|-------------|
 | `install` | Bootstrap installer script |
 | `mra-linux-x64` | Native AOT binary (x86_64) |
-| `mra-linux-x64.sha256` | SHA-256 checksum |
+| `mra-linux-x64-legacy` | Native AOT binary for glibc 2.31 |
+| `*.sig` | Release signature of each file (ECDSA P-256, SHA-256, DER) |
+| `*.sha256` | SHA-256 checksum, kept for agents older than signing |
 | `version.json` | Current version metadata |
+
+The deploy job signs every file with the `RELEASE_SIGNING_KEY` secret and checks each signature against `deploy/release-signing.pub.pem` before upload. Key setup: `docs/DOWNLOAD-HOST-SECRETS.md` in MezzoRecovery.Solution.
 
 ## Security notes
 

@@ -28,6 +28,11 @@
     <Using Include="MezzoRecovery.Contracts.AgentProtocol" />
   </ItemGroup>
 
+  <!-- `mra update` checks downloads against this key (SEC-09, Commands/Update/ReleaseSignature.cs). -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../deploy/release-signing.pub.pem" LogicalName="release-signing.pub.pem" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="GitVersion.MsBuild" Version="5.12.0">
       <PrivateAssets>all</PrivateAssets>

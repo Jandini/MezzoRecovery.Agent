@@ -30,7 +30,7 @@ flowchart LR
 - **Resume.** After a restart or reconnect the agent asks the Api for pending uploads, combines the server's completed parts with its local checkpoint file, and sends only what is missing.
 - **Native AOT.** No reflection. Every type sent or received must be listed in a source-generated JSON context, or it fails at run time: protocol types in `AgentProtocolJsonContext` from the `MezzoRecovery.Contracts` package, agent-local types (config, credentials, upload checkpoints) in `AgentJsonContext` (`Contracts/`).
 
-Full description, message tables and sequence diagrams: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md), sections 5 to 7. Known issues: [docs/ISSUES-AND-IMPROVEMENTS.md](../docs/ISSUES-AND-IMPROVEMENTS.md) (BUG-03, BUG-04, BUG-05, BUG-11 are in this repository).
+Full description, message tables and sequence diagrams: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md), sections 5 to 7. Open issues: [docs/ISSUES-AND-IMPROVEMENTS.md](../docs/ISSUES-AND-IMPROVEMENTS.md). In this repository: reports that are still best effort (ARC-04), the upload path computed from the current cache setting (BUG-11), the password login of the deploy (SEC-09) and optional auto-update (FUN-08). Completed work: [docs/COMPLETED-IMPROVEMENTS.md](../docs/COMPLETED-IMPROVEMENTS.md); BUG-03 there records that uploaded `.tic` files are kept on purpose.
 
 ## Requirements
 

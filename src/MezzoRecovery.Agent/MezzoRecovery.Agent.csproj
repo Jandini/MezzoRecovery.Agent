@@ -67,7 +67,7 @@
 	<ItemGroup>
 		<PackageReference Include="MezzoRecovery.TapeDrive" Version="0.2.1-main.9" Condition=" '$(UseProjectReference)' != 'true' or !Exists($(MezzoRecoveryTapeDriveProject)) " />
 		<PackageReference Include="MezzoRecovery.Tape" Version="0.1.0-main.47" Condition=" '$(UseProjectReference)' != 'true' or !Exists($(MezzoRecoveryTapeProject)) " />
-		<PackageReference Include="MezzoRecovery.Contracts" Version="0.1.0-main.6" Condition=" '$(UseProjectReference)' != 'true' or !Exists($(MezzoRecoveryContractsProject)) " />
+		<PackageReference Include="MezzoRecovery.Contracts" Version="0.1.0-main.7" Condition=" '$(UseProjectReference)' != 'true' or !Exists($(MezzoRecoveryContractsProject)) " />
 	</ItemGroup>
 
 </Project>

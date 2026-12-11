@@ -168,3 +168,7 @@ The deploy job signs every file with the `RELEASE_SIGNING_KEY` secret and checks
 - Enrollment codes are one-time use, hashed in the database, and expire after 15 minutes.
 - Agent credentials and machine identity are stored with mode `600`.
 - The process lock at `/run/mezzorecovery-agent.lock` prevents duplicate instances.
+
+## Workspace
+
+GrayMoon clones this repository into the MezzoRecovery.Solution workspace root. Links to `../docs/` resolve there, not on GitHub.
